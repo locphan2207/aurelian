@@ -26,18 +26,22 @@ Update the CLAUDE.md section this change affects in the same PR.
 <files other parallel sessions own — do not touch them>
 
 ## Data
-Copy the Redfin CSVs from the owner's Google Drive folder "OC house grader data" into
-data/redfin/ with your Drive connector, then run ./tools/fetch_public_data.sh. If you can't
-reach Drive, stop and report that; never invent or scrape data.
+<delete this section's body and write "None needed" for a docs-only task>
+The public map data is already in data/ and geo/ (the environment's setup script); run
+./tools/fetch_public_data.sh only if geo/ is missing. Copy the Redfin CSVs from the owner's
+Google Drive folder "OC house grader data" into data/redfin/ with your Drive connector. If you
+can't reach Drive, stop and report that; never invent or scrape data.
 
 ## Verify
-Run ./tools/run_all.sh on main first and on your branch after, and report as text: median
-miss and % within 10% from out/test.json, homes scored and the count per label from
-out/listings.json, and the top 6 listings.
-<for page changes: python3 page/preview.py && (cd page && npm i && node run.js), screenshots
-at 1100 and 400 px>
-Publish screenshots as a private Artifact page and put its link in the PR and your report:
-no one can open a path in your container.
+<keep the one line that fits this task, delete the others>
+Grading rule: run ./tools/run_all.sh on main, then on your branch; report as text, before and
+after: median miss and % within 10% from out/test.json, homes scored and the count per label
+from out/listings.json, and the top 6 listings.
+Page: run ./tools/run_all.sh once, then python3 page/preview.py && (cd page && npm i && node
+run.js); publish the 1100 and 400 px screenshots as a private Artifact page and put its link in
+the PR and your report (no one can open a path in your container).
+Map tools or other code: run ./tools/run_all.sh once; report homes scored and label counts.
+Docs only: no run.
 
 ## Git and PR
 Commits end with the `Claude-Session:` line only: no Co-Authored-By line, no model names.
@@ -54,5 +58,5 @@ anything you did differently from this brief and why. Put any decision you need 
 rather than stopping to wait.
 ```
 
-After `create_session`: arm one `send_later` safety net naming the session, and within a
-couple of minutes confirm with `get_session` that it is working.
+After the batch's `create_session` calls: arm one `send_later` safety net, about two hours
+out, naming every session in the batch. Don't poll them; they report back.
