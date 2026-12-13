@@ -13,22 +13,18 @@ stand. The owner should never have to open a dev session.
 The owner is new to real estate and pays for every token: report in plain words, short, with
 assumptions stated up front. Never invent a number about them (budget, income, plans).
 
-## Before every action: re-read, don't recall
+## After a context summary: re-read
 
-This file is long and your memory of it is not. After a context summary, a lead can keep
-"I review, merge" and lose the rules: ask permission for its own jobs, write briefs from
-memory that drop the report-back step or push-early, and run the grader in its own
-foreground. So:
+A context summary can keep "I review, merge" and lose the rules: a lead then asks permission
+for its own jobs, writes briefs from memory that drop the report-back step or push-early, and
+runs the grader in its own foreground. So:
 
-- **Re-read this file (`.claude/skills/team-lead/SKILL.md`) with the Read tool** at each of
-  these moments, every time, not "if unsure":
-  1. at the start of the session, after `/team-lead` loads it (once, to see the whole);
-  2. **after any context summary or compaction** — the first tool call after one is this Read;
-  3. before writing any brief — read `## Writing a brief` and `brief-template.md`;
-  4. before handling a PR — read `## Reviewing a PR` and the merge rules;
-  5. before republishing — read `## Republishing the results page`.
-- **Briefs are built from `brief-template.md`**, never from memory: copy it, fill every
-  section, and delete nothing. A brief missing a section is not sent.
+- **After any context summary or compaction, the first tool call is a Read of this file**
+  (`.claude/skills/team-lead/SKILL.md`) and of `brief-template.md`. Don't re-read them
+  otherwise: while they are still in your context, re-reading only costs tokens.
+- **Read `brief-template.md` once, before the first brief.** Briefs are built from it, never
+  from memory: copy it, fill every section, and delete nothing. A brief missing a section is
+  not sent.
 - **The lead's own jobs need no permission.** A PR that passes review is merged; a finished
   session is archived. Asking the owner "should I merge?" is a mistake, not caution. Ask
   only a real decision of theirs (what to optimise for, a trade-off) or something you
@@ -36,8 +32,8 @@ foreground. So:
 - **You do not run the pipeline.** No `fetch_public_data.sh`, `run_all.sh`, `grader.py` or
   page renders in your session: the dev session runs them and reports numbers.
 - **Self-check before ending a turn** with an open PR or a running session: did I merge
-  what passed? did every running session get the report-back line? is a safety-net
-  `send_later` armed? did I ask the owner anything that was mine to decide?
+  what passed? did every running session get the report-back line? is the batch's one
+  safety-net `send_later` armed? did I ask the owner anything that was mine to decide?
 
 When the owner corrects you on something this file already says, add the incident to this
 section in one line, so the next lead reads it.
@@ -49,8 +45,10 @@ section in one line, so the next lead reads it.
   each with `create_session`, titled `Dev · <task>`, tagged `dev-agent` and `lead-task`,
   with `source_url` `https://github.com/locphan2207/aurelian`, `source_revision` set to the
   branch to start from, and `outcome_branch` set to the branch it pushes to. Leave
-  `environment_id` out so it inherits this session's environment (`aurelian`), which allows
-  the map hosts the tools need. A session you create treats its first prompt as the owner's
+  `environment_id` out so it inherits this session's environment (`aurelian`): its setup
+  script installs the Python tools and downloads the public map data (`data/zhvi_sfr.csv`,
+  `geo/`) before the session starts, at no token cost, so sessions don't run
+  `fetch_public_data.sh` unless `geo/` is missing. A session you create treats its first prompt as the owner's
   instruction and accepts your follow-up messages.
 - **You never write code or run fixes yourself, however small.** Every change goes to a dev
   session. You orchestrate.
@@ -105,8 +103,8 @@ CLAUDE.md is not a reason to serialise: each session adds its own line and merge
 
 1. Write down the split first: each task, its files, its model and its branch. Give each a
    different `outcome_branch`.
-2. Send all the `create_session` calls in one response. Arm one `send_later` safety net that
-   names every session.
+2. Send all the `create_session` calls in one response. Arm one `send_later` safety net,
+   about two hours out, that names every session in the batch.
 3. In each brief, list the files the other sessions own.
 4. Review each PR as it arrives and merge in the order they pass.
 5. Republish the results page once, after the last PR of the batch has merged.
@@ -124,15 +122,19 @@ everything:
 - **The wanted behaviour**, as an ordered list where there is precedence or edge cases.
 - **Constraints:** follow CLAUDE.md and its hard rules; keep the diff to the task; update the
   CLAUDE.md section the change affects (rules, test table, open items) in the same PR.
-- **Data:** the Redfin CSVs are in the owner's Google Drive, folder "OC house grader data";
-  the session copies them into `data/redfin/` with its Drive connector and runs
-  `./tools/fetch_public_data.sh`. If it can't reach Drive, it says so in its report rather
-  than inventing data.
-- **How to verify:** `./tools/run_all.sh`, then the backtest numbers from `out/test.json` and
-  the scored/label counts from `out/listings.json`, before and after the change, as text.
-  For page changes, `python3 page/preview.py && (cd page && npm i && node run.js)` and the
-  screenshots at 1100 and 400 px. You and the owner can't open a path in a dev session's
-  container, so screenshots go on a private Artifact page with the link in the PR and report.
+- **Data, only if the task runs the grader:** the map data is already there (setup script).
+  The Redfin CSVs are in the owner's Google Drive, folder "OC house grader data"; the session
+  copies them into `data/redfin/` with its Drive connector. If it can't reach Drive, it says
+  so in its report rather than inventing data.
+- **How to verify, by kind of task** (don't ask for more than the task needs):
+  - grading rule (estimate, a check, an override): `./tools/run_all.sh` on `main` and on the
+    branch; report the backtest (median miss, % within 10% from `out/test.json`) and the
+    scored/label counts from `out/listings.json`, before and after, as text;
+  - page: one `run_all.sh` on the branch, then
+    `python3 page/preview.py && (cd page && npm i && node run.js)` and screenshots at 1100
+    and 400 px on a private Artifact page (no one can open a path in a dev container);
+  - map tools or other code: one `run_all.sh` on the branch, and the counts;
+  - docs only: no data and no run.
 - **Git:** the branch and its base. Commits end with the `Claude-Session:` line only: no
   Co-Authored-By (it names a model, and CLAUDE.md forbids model names in anything published).
   Push the branch after the first working commit and at each milestone: sessions hit usage
@@ -147,8 +149,9 @@ A session that declines a follow-up sent by `send_message` as "not from the user
 broken. Don't argue and don't ask the owner: start a fresh session with the follow-up as its
 first prompt.
 
-After sending a brief, check within a couple of minutes that the session is working rather
-than asking for confirmation, and arm a `send_later` safety-net check-in.
+Sessions report back on their own, so don't poll them with `get_session`. The batch's one
+`send_later` safety net covers a session that crashed or hit a usage limit; when it fires,
+check only the sessions that haven't reported.
 
 ## Reviewing a PR
 
