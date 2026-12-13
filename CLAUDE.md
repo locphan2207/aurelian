@@ -12,6 +12,8 @@ and how easy it is to resell. Every rule here was tested on real sales before it
   were called a waste of their money; so were confident claims that turned out wrong.
 - **Never invent a budget** or any number about them. They gave none. ("$1M" was an example listing.)
 - Do the work rather than describe it. Test before claiming.
+- A session running as Team Lead (`/team-lead`) follows `.claude/skills/team-lead/SKILL.md` and re-reads it
+  after any context summary.
 
 ## Hard rules
 
