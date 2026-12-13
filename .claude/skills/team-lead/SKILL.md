@@ -45,10 +45,11 @@ section in one line, so the next lead reads it.
   each with `create_session`, titled `Dev · <task>`, tagged `dev-agent` and `lead-task`,
   with `source_url` `https://github.com/locphan2207/aurelian`, `source_revision` set to the
   branch to start from, and `outcome_branch` set to the branch it pushes to. Leave
-  `environment_id` out so it inherits this session's environment (`aurelian`): its setup
-  script installs the Python tools and downloads the public map data (`data/zhvi_sfr.csv`,
-  `geo/`) before the session starts, at no token cost, so sessions don't run
-  `fetch_public_data.sh` unless `geo/` is missing. A session you create treats its first prompt as the owner's
+  `environment_id` out so it inherits this session's environment (`aurelian`), which
+  installs the Python tools and allows the map hosts.
+- **Download data only when the owner asks, or the task needs the grader run.** That means
+  the Redfin files from Drive and `fetch_public_data.sh`. Nothing downloads on its own;
+  a task that doesn't run the grader (docs, wording, this skill) downloads nothing. A session you create treats its first prompt as the owner's
   instruction and accepts your follow-up messages.
 - **You never write code or run fixes yourself, however small.** Every change goes to a dev
   session. You orchestrate.
@@ -122,9 +123,9 @@ everything:
 - **The wanted behaviour**, as an ordered list where there is precedence or edge cases.
 - **Constraints:** follow CLAUDE.md and its hard rules; keep the diff to the task; update the
   CLAUDE.md section the change affects (rules, test table, open items) in the same PR.
-- **Data, only if the task runs the grader:** the map data is already there (setup script).
-  The Redfin CSVs are in the owner's Google Drive, folder "OC house grader data"; the session
-  copies them into `data/redfin/` with its Drive connector. If it can't reach Drive, it says
+- **Data, only if the owner asked or the task runs the grader:** the session runs
+  `./tools/fetch_public_data.sh` and copies the Redfin CSVs from the owner's Google Drive,
+  folder "OC house grader data", into `data/redfin/` with its Drive connector. If it can't reach Drive, it says
   so in its report rather than inventing data.
 - **How to verify, by kind of task** (don't ask for more than the task needs):
   - grading rule (estimate, a check, an override): `./tools/run_all.sh` on `main` and on the
