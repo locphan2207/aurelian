@@ -1,0 +1,8 @@
+# Data lives in Google Drive ("OC house grader data") or is re-downloaded by tools/fetch_public_data.sh
+data/
+geo/
+out/
+page/preview.html
+page/*.png
+page/node_modules/
+__pycache__/

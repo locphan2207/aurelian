@@ -1,0 +1,4 @@
+shapely>=2
+pyarrow>=15
+pandas
+numpy

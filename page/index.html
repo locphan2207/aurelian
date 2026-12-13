@@ -1,0 +1,205 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="freeform">
+<style>
+.hg{font-family:var(--font-anthropic-sans);color:var(--color-fg);max-width:1180px}
+.hg-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0 0 var(--cds-gap-sm)}
+.hg-lede{font-size:var(--cds-font-size-heading);line-height:1.45;margin:0 0 var(--cds-gap-lg);max-width:62em}
+.hg-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:var(--cds-gap-md);margin-bottom:var(--cds-gap-xl)}
+.hg-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg)}
+.hg-tile .hg-k{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.hg-tile .hg-v{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);font-variant-numeric:tabular-nums;margin:var(--cds-gap-xs) 0}
+.hg-tile p{margin:0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.hg h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0 0 var(--cds-gap-xs)}
+.hg-sub{margin:0 0 var(--cds-gap-md);color:var(--color-fg-muted);font-size:var(--cds-font-size-body);max-width:62em;line-height:1.45}
+.hg-sec{margin-bottom:var(--cds-gap-xl)}
+.hg-wrap{overflow-x:auto}
+.hg table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-body);font-variant-numeric:tabular-nums}
+.hg th,.hg td{text-align:left;padding:var(--cds-pad-sm) var(--cds-pad-md);border-bottom:1px solid var(--color-border-line);vertical-align:top}
+.hg th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);white-space:nowrap}
+.hg td.n,.hg th.n{text-align:right;white-space:nowrap}
+.hg td.nw{white-space:nowrap}
+.hg td.addr{min-width:11em;max-width:16em}
+.hg-score{display:inline-block;min-width:2.2em;font-weight:var(--cds-font-weight-medium)}
+.hg-lab{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.hg-why{min-width:18em;line-height:1.4}
+.hg a{color:inherit}
+.hg-why small{display:block;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);margin-top:var(--cds-gap-xs)}
+.hg-warn{display:block;color:var(--color-bad);font-size:var(--cds-font-size-caption);margin-bottom:var(--cds-gap-xs)}
+.hg-good{color:var(--color-ok)}
+.hg-bad{color:var(--color-bad)}
+.hg-list{max-height:640px;overflow:auto}
+.hg-chart{position:relative;min-height:300px}
+.hg-chart svg{display:block;width:100%}
+.hg-chart text{font-size:var(--cds-font-size-caption);fill:var(--cds-text-secondary)}
+.hg-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:var(--cds-pad-sm) var(--cds-pad-md);font-size:var(--cds-font-size-caption);line-height:1.45;white-space:nowrap}
+.hg-tip b{font-variant-numeric:tabular-nums}
+.hg-note{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-top:var(--cds-gap-sm);line-height:1.45}
+.hg details{margin-top:var(--cds-gap-lg)}
+.hg details p,.hg details li{max-width:62em;line-height:1.5}
+.hg summary{cursor:pointer;font-weight:var(--cds-font-weight-medium)}
+
+</style>
+<div class="hg">
+<h1 class="hg-title" id="title">House grader: Fountain Valley, Huntington Beach, Garden Grove, Westminster</h1>
+<p class="hg-lede" id="takeaway">From your Redfin files: every listing graded, and every sale used to test the grader. Pricing each sold home only from sales before it, the grader typically missed the real price by <b data-draw="err" data-source="methods" data-field="median_error_pct" data-where="method=Nearest similar sales, adjusted for size and month (the grader now)">—</b>%.</p>
+
+<div class="hg-tiles">
+<div class="hg-card hg-tile" id="tile-err" data-embeddable>
+<div class="hg-k">Typical miss on the price guess</div>
+<div class="hg-v"><span data-draw="err-tile" data-source="methods" data-field="median_error_pct" data-where="method=Nearest similar sales, adjusted for size and month (the grader now)">—</span>%</div>
+<p>Half the sold homes were closer than this, half further</p>
+</div>
+<div class="hg-card hg-tile" id="tile-within" data-embeddable>
+<div class="hg-k">Guesses within 10% of the real price</div>
+<div class="hg-v"><span data-draw="within-tile" data-source="methods" data-field="within_10_pct" data-where="method=Nearest similar sales, adjusted for size and month (the grader now)">—</span>%</div>
+<p>Of <span data-draw="priced" data-source="methods" data-field="homes_priced" data-where="method=Nearest similar sales, adjusted for size and month (the grader now)">—</span> sales in Fountain Valley, Garden Grove and Westminster</p>
+</div>
+<div class="hg-card hg-tile" id="tile-good" data-embeddable>
+<div class="hg-k">Listings scoring Good or better</div>
+<div class="hg-v"><span data-draw="good-tile" data-source="good_or_better">—</span></div>
+<p>Of <span data-draw="n-scored" data-source="n_scored">—</span> scored. <span data-draw="n-unscored" data-source="n_unscored">—</span> more have no score yet: no sales near them in your files</p>
+</div>
+</div>
+
+<section class="hg-sec hg-card" id="listings" data-embeddable>
+<h2>Homes for sale, graded</h2>
+<p class="hg-sub">Best first. The score is out of 100: 85+ Excellent, 70+ Good, 55+ Fair, 40+ Weak, under 40 Avoid. "Estimate" is the middle of up to 8 similar homes that sold within a mile, adjusted for size and month. "Offer" is 2% under the lower of asking and estimate, 4% if the home has sat twice as long as usual. A home with no sales near it gets no score: a score that never checked the price would mislead. "Per sq ft" is the asking price divided by the house size, then by the lot size (houses with their own lot only), each compared with the typical house for sale in the same city. Shown for reference, not scored: the estimate already compares the home with similar nearby sales. Click an address to open it on Redfin.</p>
+<div class="hg-wrap hg-list">
+<table data-source="listings" data-row-key="id">
+<thead><tr><th class="n" data-field="score">Score</th><th data-field="address">Home</th><th class="n" data-field="asking">Asking</th><th class="n" data-field="per_sqft">Per sq ft</th><th class="n" data-field="estimate">Estimate</th><th class="n" data-field="offer">Offer</th><th data-field="reasons">Why</th></tr></thead>
+<tbody data-draw="listings-body"></tbody>
+</table>
+</div>
+<p class="hg-note">Your Redfin downloads of December 13, 2026. Huntington Beach listings get an estimate only when sales from the other three cities are within a mile; a Huntington Beach sold file would score the rest. New-construction "plans" aren't homes yet and are left out.</p>
+</section>
+
+<section class="hg-sec hg-card" id="accuracy" data-embeddable>
+<h2>Can it tell what a house is worth?</h2>
+<p class="hg-sub">For each sold home, the grader priced it from earlier sales only, as if it had just come on the market. Each dot is one home. On the line means the guess was exact; inside the shaded band means within 10%. Point at a dot for the home.</p>
+<div class="hg-chart" data-draw="scatter" data-source="sold_test"></div>
+</section>
+
+<section class="hg-sec hg-card" id="changes" data-embeddable>
+<h2>What testing changed</h2>
+<p class="hg-sub">The same sales, each priced only from sales before it, two ways.</p>
+<div class="hg-wrap">
+<table data-source="methods" data-row-key="method">
+<thead><tr><th data-field="method">How it prices a home</th><th class="n" data-field="median_error_pct">Typical miss</th><th class="n" data-field="within_10_pct">Within 10%</th><th class="n" data-field="homes_priced">Homes priced</th></tr></thead>
+<tbody data-draw="methods-body"></tbody>
+</table>
+</div>
+<p class="hg-note">The nearest-sales method prices fewer homes, because it needs 3 similar sales within a mile, but it misses by less. The first test, on web-search data, missed by 9%. The last row adds the busy-road adjustment: homes within 300 ft of a major road sold about 2% under their neighbours, so the grader now counts that.</p>
+</section>
+
+<details id="method">
+<summary>How the grader works, and what it can't tell you yet</summary>
+<p><b>The score</b> adds up the checks that have data: price against similar nearby sales (about 32% of the score), lot and room for an ADU (about 21%), age and layout (about 16%), hazards (about 11%), road and freeway (about 11%) and how easy it is to resell (about 11%). Price is required: no estimate, no score. Full marks on price need the asking price to be more than about 13% under the estimate, since estimates themselves miss by several percent. A home asking more than 15% over its estimate can't score above 39.</p>
+<p><b>Changed because of testing:</b></p>
+<ul>
+<li>Comparing with the nearest similar sales (within a mile, similar size, lot and bedrooms) instead of the whole ZIP cut the typical miss from 9% to about 6%.</li>
+<li>No price estimate now means no score. Before this, Huntington Beach homes with no sales nearby scored "Excellent" on lot and age alone.</li>
+<li>An HOA complex's shared land no longer counts as your yard.</li>
+<li>A home asking more than 20% under its estimate gets a warning, not extra points: in the first test, those were almost always not what the listing said.</li>
+</ul>
+<p><b>The map checks</b>, from public maps:</p>
+<ul>
+<li><b>Flood.</b> FEMA zone A or AE means flood insurance is required with a mortgage: −50 on hazards, and flagged. Most homes here are zone X behind the Santa Ana River levee or in the 500-year area: no points off, since no insurance is required and sale prices showed no difference.</li>
+<li><b>Tsunami.</b> Inside the state's tsunami evacuation area: −25, flagged.</li>
+<li><b>Oil wells.</b> The state's well map. Within 100 ft: −50, flagged, because a plugged well can sit under a yard or house and block an ADU or need re-checking before building. Within 300 ft: −15. Downtown Huntington Beach has hundreds.</li>
+<li><b>Busy road.</b> Within 150 ft of a major road (on it or backing onto it): road check 40, flagged. Within 300 ft: 70. The estimate is also lowered 2%, the gap measured in the sold homes.</li>
+<li><b>Freeway.</b> Within 500 ft: road check at most 50, flagged; California's air board advises against homes that close. 500–1,000 ft: −10.</li>
+<li><b>Fire.</b> CAL FIRE's map has no fire hazard zones in these four cities.</li>
+<li><b>Earthquake soft ground.</b> 88% of homes here are in a liquefaction zone, so it's noted but doesn't change the score.</li>
+</ul>
+<p><b>Not checked yet:</b></p>
+<ul>
+<li>Schools, crime and neighbourhood income.</li>
+<li>Airport noise and power lines.</li>
+<li>Condition, photos and floor plan. This is most of what's left of the miss.</li>
+<li>Whether asking prices are too high: Redfin's sold file shows only the final price, not the asking price.</li>
+<li>The confidence labels don't separate good estimates from bad ones yet. Treat every estimate as about ±6%.</li>
+</ul>
+</details>
+</div>
+<script>
+(function(){
+const money=v=>v==null?'—':'$'+d3.format(',.0f')(v), mm=v=>v==null?'—':'$'+d3.format('.2f')(v/1e6)+'M', f1=d3.format('.1f');
+dash.calc('good_or_better',{title:'Good listings',description:'Scored listings at 70 or more.',inputs:['listings'],fn:(listings)=>listings.filter(r=>r.score!=null&&+r.score>=70).length});
+dash.calc('n_scored',{title:'Listings scored',description:'Listings with a price estimate, and so a score.',inputs:['listings'],fn:(listings)=>listings.filter(r=>r.score!=null).length});
+dash.calc('n_unscored',{title:'Listings not scored',description:'Listings with no similar sale within a mile.',inputs:['listings'],fn:(listings)=>listings.filter(r=>r.score==null).length});
+
+const mrow=(m)=>{const g=dash.data('methods');return g.status==='ok'?g.data.find(r=>r.method===m):null};
+const NOW='Nearest similar sales, adjusted for size and month (the grader now)';
+for(const [name,field] of [['err','median_error_pct'],['err-tile','median_error_pct'],['within-tile','within_10_pct'],['priced','homes_priced']])
+  dash.draw(name,el=>{const r=mrow(NOW);el.textContent=r?String(r[field]):'—'});
+for(const [name,id] of [['good-tile','good_or_better'],['n-scored','n_scored'],['n-unscored','n_unscored']])
+  dash.draw(name,el=>{const g=dash.data(id);el.textContent=g.status==='ok'&&g.data!=null?String(g.data):'—'});
+
+const PARTS=[['price','Price'],['lot','Lot'],['bones','Age'],['hazards','Risk'],['resale','Resale']];
+dash.draw('listings-body',tb=>{
+  const g=dash.data('listings');tb.replaceChildren();if(g.status!=='ok')return;
+  for(const r of g.data){
+    const tr=document.createElement('tr');tr.dataset.key=r.id;
+    const td=(cls)=>{const c=document.createElement('td');if(cls)c.className=cls;tr.appendChild(c);return c};
+    const s=td('n');const sb=document.createElement('span');sb.className='hg-score';sb.textContent=r.score==null?'—':r.score;s.appendChild(sb);
+    const sl=document.createElement('div');sl.className='hg-lab';sl.textContent=r.label;s.appendChild(sl);
+    if(r.score!=null){const sc=document.createElement('div');sc.className='hg-lab';sc.textContent=r.checks_with_data+' of '+(r.checks_total||6)+' checks';s.appendChild(sc)}
+    const h=td('addr');
+    if(typeof r.url==='string'&&r.url.startsWith('https://')){const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener';a.textContent=r.address;h.appendChild(a)}else h.textContent=r.address;
+    const hl=document.createElement('div');hl.className='hg-lab';
+    hl.textContent=[r.city,r.type,r.beds!=null?r.beds+' bd':null,r.baths!=null?r.baths+' ba':null,r.sqft!=null?d3.format(',')(r.sqft)+' sq ft':null,r.built!=null?'built '+r.built:null].filter(Boolean).join(' · ');h.appendChild(hl);
+    const ak=td('n');ak.textContent=money(r.asking);
+    if(r.days_listed!=null){const dl=document.createElement('div');dl.className='hg-lab';dl.textContent='listed '+r.days_listed+(r.days_listed===1?' day':' days');ak.appendChild(dl)}
+    const pp=td('n');const vs=x=>x==null?'':(x===0?'same as':Math.abs(x)+'% '+(x<0?'under':'over'));
+    const line=(val,word,cmp)=>{const d=document.createElement('div');d.textContent=val==null?'—':'$'+d3.format(',')(val)+' '+word;pp.appendChild(d);
+      if(cmp!=null){const c=document.createElement('div');c.className='hg-lab';c.textContent=vs(cmp)+' city';pp.appendChild(c)}};
+    line(r.per_sqft,'house',r.per_sqft_vs_city);line(r.per_lot_sqft,'lot',r.per_lot_vs_city);
+    const v=td('n');v.textContent=money(r.estimate);
+    if(r.estimate!=null){const vc=document.createElement('div');vc.className='hg-lab';vc.textContent=r.comps_used+' sales, '+r.estimate_confidence;v.appendChild(vc)}
+    td('n').textContent=money(r.offer);
+    const w=td('hg-why');
+    if(r.too_cheap){const x=document.createElement('span');x.className='hg-warn';x.textContent='⚠ Too cheap to trust: find out why before anything else';w.appendChild(x)}
+    if(r.flags){const x=document.createElement('span');x.className='hg-warn';x.textContent='⚑ '+r.flags.charAt(0).toUpperCase()+r.flags.slice(1);w.appendChild(x)}
+    w.appendChild(document.createTextNode(r.reasons||''));
+    if(r.comps){const c=document.createElement('small');c.textContent='Closest sales: '+r.comps;w.appendChild(c)}
+    tb.appendChild(tr)}
+});
+
+dash.draw('methods-body',tb=>{
+  const g=dash.data('methods');tb.replaceChildren();if(g.status!=='ok')return;
+  for(const r of g.data){const tr=document.createElement('tr');tr.dataset.key=r.method;
+    const vals=[r.method,f1(r.median_error_pct)+'%',r.within_10_pct+'%',r.homes_priced+' of '+r.of];
+    vals.forEach((v,i)=>{const td=document.createElement('td');if(i)td.className='n';td.textContent=v;tr.appendChild(td)});
+    if(r.method===NOW)tr.style.fontWeight='var(--cds-font-weight-medium)';
+    tb.appendChild(tr)}
+});
+
+dash.draw('scatter',box=>{
+  const g=dash.data('sold_test');box.replaceChildren();
+  if(g.status!=='ok'){box.textContent=g.status==='error'?'This chart could not load.':'—';return}
+  const rows=g.data.map(r=>({...r,a:+r.sold_price,e:+r.estimate}));
+  const W=box.clientWidth||600,H=Math.max(300,Math.min(440,W*0.6)),M={t:12,r:16,b:40,l:56};
+  const lo=d3.min(rows,r=>Math.min(r.a,r.e))*0.92,hi=d3.max(rows,r=>Math.max(r.a,r.e))*1.05;
+  const x=d3.scaleLog().domain([lo,hi]).range([M.l,W-M.r]),y=d3.scaleLog().domain([lo,hi]).range([H-M.b,M.t]);
+  const svg=d3.select(box).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('height',H).attr('role','img').attr('aria-label','Scatter of each sold home: real sale price across, grader estimate up, with a band for within 10 percent');
+  const ticks=[6e5,8e5,1e6,1.5e6,2e6,3e6].filter(v=>v>=lo&&v<=hi),tf=v=>'$'+(v>=1e6?d3.format('.1~f')(v/1e6)+'M':d3.format('.0f')(v/1e3)+'k');
+  svg.append('g').attr('transform',`translate(0,${H-M.b})`).call(d3.axisBottom(x).tickValues(ticks).tickFormat(tf)).call(a=>a.select('.domain').attr('stroke','var(--cds-chart-axis)')).call(a=>a.selectAll('line').attr('stroke','var(--cds-chart-axis)'));
+  svg.append('g').attr('transform',`translate(${M.l},0)`).call(d3.axisLeft(y).tickValues(ticks).tickFormat(tf)).call(a=>a.select('.domain').remove()).call(a=>a.selectAll('line').attr('stroke','var(--cds-chart-grid)').attr('x2',W-M.l-M.r));
+  svg.append('text').attr('x',W-M.r).attr('y',H-6).attr('text-anchor','end').text('What it really sold for →');
+  svg.append('text').attr('x',M.l).attr('y',M.t+10).attr('dx',6).text('↑ Grader’s estimate');
+  const xs=d3.range(0,41).map(i=>lo*Math.pow(hi/lo,i/40));
+  svg.append('path').datum(xs).attr('d',d3.area().x(v=>x(v)).y0(v=>y(Math.max(lo,v*0.9))).y1(v=>y(Math.min(hi,v*1.1)))).style('fill','var(--cds-chart-grid)').attr('opacity',0.9);
+  svg.append('line').attr('x1',x(lo)).attr('y1',y(lo)).attr('x2',x(hi)).attr('y2',y(hi)).attr('stroke','var(--cds-chart-reference)');
+  svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx',r=>x(r.a)).attr('cy',r=>y(r.e)).attr('r',4.5).style('fill',dash.colors[0]).style('stroke','var(--color-panel)').attr('stroke-width',1.5);
+  let tip=document.createElement('div');tip.className='hg-tip';tip.hidden=true;box.appendChild(tip);
+  const del=d3.Delaunay.from(rows,r=>x(r.a),r=>y(r.e));
+  const ring=svg.append('circle').attr('r',7).attr('fill','none').style('stroke',dash.colors[0]).attr('stroke-width',2).attr('visibility','hidden');
+  svg.append('rect').attr('x',M.l).attr('y',M.t).attr('width',W-M.l-M.r).attr('height',H-M.t-M.b).attr('fill','transparent')
+   .on('pointermove',ev=>{const [mx,my]=d3.pointer(ev);const r=rows[del.find(mx,my)];ring.attr('cx',x(r.a)).attr('cy',y(r.e)).attr('visibility','visible');
+     tip.replaceChildren();const add=(t,b)=>{const d=document.createElement('div');d.textContent=t;if(b!=null){const s=document.createElement('b');s.textContent=b;d.appendChild(s)}tip.appendChild(d)};
+     add(r.address+', '+r.city);add('Sold for ',mm(r.a));add('Grader said ',mm(r.e));add('Off by ',(r.error_pct>0?'+':'')+f1(r.error_pct)+'%');
+     tip.hidden=false;const w=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(W-w,x(r.a)+12))+'px';tip.style.top=Math.max(0,y(r.e)-tip.offsetHeight-8)+'px'})
+   .on('pointerleave',()=>{tip.hidden=true;ring.attr('visibility','hidden')});
+});
+})();
+</script>
