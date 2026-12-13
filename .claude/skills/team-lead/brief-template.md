@@ -26,11 +26,11 @@ Update the CLAUDE.md section this change affects in the same PR.
 <files other parallel sessions own — do not touch them>
 
 ## Data
-<delete this section's body and write "None needed" for a docs-only task>
-The public map data is already in data/ and geo/ (the environment's setup script); run
-./tools/fetch_public_data.sh only if geo/ is missing. Copy the Redfin CSVs from the owner's
-Google Drive folder "OC house grader data" into data/redfin/ with your Drive connector. If you
-can't reach Drive, stop and report that; never invent or scrape data.
+<keep this only if the owner asked for data or the task runs the grader; otherwise replace it
+with "None: download nothing.">
+Run ./tools/fetch_public_data.sh, then copy the Redfin CSVs from the owner's Google Drive
+folder "OC house grader data" into data/redfin/ with your Drive connector. If you can't reach
+Drive, stop and report that; never invent or scrape data.
 
 ## Verify
 <keep the one line that fits this task, delete the others>
