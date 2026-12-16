@@ -122,3 +122,7 @@ Results on 13 Dec 2026: 371 listings, 187 scored (17 Excellent, 85 Good). Top: 1
 - Buyer's guide: https://claude.ai/artifact/QRfUx1LDhB8hMnWkCUiDeq
 - Grader spec (first version, not updated with test results): https://claude.ai/artifact/STiEtoutDcS3yRKFEKcybP
 - ZIP area backtest (superseded): https://claude.ai/artifact/8PCoSHU3qkBy22MnjdCcHu
+
+## Reusable prompts
+
+`docs/prompts.md`: the prompt for Claude in Chrome to download Redfin CSVs into Drive, and the prompt to regrade.
