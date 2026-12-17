@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>West OC house grader</title>
-<meta name="claude:search" content="A private house-hunting tool: homes for sale plotted on a street map of four Orange County cities, each graded out of 100 on price against nearby sales, yard room, age, hazards, road noise and resale. Filter and sort the list, open any home for its six checks, closest sales and what to ask the seller. Clean white map-sheet look with a blue grade scale, like a surveyor's plat or an appraisal comparison sheet.">
+<meta name="claude:search" content="A private house-hunting tool: homes for sale plotted on a street map of four Orange County cities, each graded out of 100 on price against nearby sales, yard room, age, hazards, road noise and resale. Filter and sort the list, open any home beside the map for its six checks, closest sales and what to ask the seller. Clean white map-sheet look with a blue grade scale, like a surveyor's plat or an appraisal comparison sheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;1,400&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
@@ -114,7 +114,20 @@ header p{max-width:62ch;font-size:17px;margin-top:10px}
 .strip i{display:block;height:100%;background:var(--minor);position:relative;border-radius:1px}
 .strip i b{position:absolute;left:0;right:0;bottom:0;background:var(--g-gd)}
 .strip i.miss{background:repeating-linear-gradient(135deg,var(--minor) 0 3px,transparent 3px 6px)}
-.cols{display:grid;grid-template-columns:4.6em minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,.9fr);gap:22px;padding:0 4px 6px;font-size:13px;color:var(--soft);line-height:1.3;align-items:end}
+.readkey{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px 40px;padding:14px 16px;margin-bottom:10px;background:var(--panel);border-radius:6px;font-size:14px;color:var(--soft);line-height:1.4}
+.readkey .ruler,.readkey .strip{max-width:300px}
+.readkey .strip{height:22px;margin-top:8px}
+.rk-l{display:flex;justify-content:space-between;max-width:300px;font-size:13px;margin:2px 0 6px}
+.fbtn{display:none;min-height:44px;padding:6px 16px;border:1px solid var(--ink);border-radius:6px;background:var(--bg);font-weight:600;cursor:pointer}
+.pick .back{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-weight:600;color:var(--sea);text-decoration:underline}
+.pick .back:focus-visible{outline:3px solid var(--g-gd)}
+#pickh:focus{outline:none}
+.pick .top{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:4px 14px;margin:6px 0 14px}
+.pick .top .addr{font-size:26px}
+.pick .price{grid-column:2;margin-top:8px}
+.pick .chk{grid-column:2;margin-top:10px}
+.sheet.side{grid-template-columns:minmax(0,1fr);padding:0;background:none;gap:4px}
+.sheet.side .ruler .band{background:var(--panel)}
 
 /* open sheet */
 .sheet{padding:6px 4px 26px 4px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px 40px;background:var(--panel);padding-inline:calc(4.6em + 26px) 16px}
@@ -171,7 +184,10 @@ footer p{max-width:80ch;margin-bottom:6px}
  .home>button{grid-template-columns:4em minmax(0,1fr);gap:10px 14px}
  .home>button .price,.home>button .chk{grid-column:2}
  .sheet{grid-template-columns:minmax(0,1fr);padding-inline:16px}
- .cols{display:none}
+}
+@media (max-width:700px){
+ .fbtn{display:inline-flex;align-items:center}
+ .controls:not(.show) .opt{display:none}
 }
 @media (prefers-reduced-motion:no-preference){.map svg{transition:none}}
 </style>
@@ -197,10 +213,13 @@ footer p{max-width:80ch;margin-bottom:6px}
     <span><i class="dot ex"></i>Excellent 85+</span><span><i class="dot gd"></i>Good 70+</span><span><i class="dot fr"></i>Fair 55+</span><span><i class="dot wk"></i>Weak 40+</span><span><i class="dot av"></i>Avoid</span><span><i class="dot no"></i>No score yet</span><span><svg width="22" height="8" aria-hidden="true"><path d="M1 4H21" stroke="var(--fwy)" stroke-width="3.2"/></svg>Freeway</span>
    </div>
   </div>
-  <div class="short">
-   <h2>Worth a visit</h2>
-   <p class="soft">Highest scores in the area you're looking at.</p>
-   <ol id="short"></ol>
+  <div class="short" id="side">
+   <div id="shortbox">
+    <h2>Worth a visit</h2>
+    <p class="soft">Highest scores in the area you're looking at. Click one, or any dot on the map, to see it here.</p>
+    <ol id="short"></ol>
+   </div>
+   <div class="pick" id="pick" hidden></div>
   </div>
  </div>
 </section>
@@ -210,14 +229,21 @@ footer p{max-width:80ch;margin-bottom:6px}
   <h2>Every home</h2>
   <form class="controls" id="ctl" onsubmit="return false">
    <label>Find an address<input type="search" id="q" placeholder="Street or ZIP" autocomplete="off"></label>
-   <label>City<select id="city"><option value="">All cities</option></select></label>
-   <label>Type<select id="type"><option value="">Houses and townhouses</option><option>House</option><option>Townhouse</option></select></label>
-   <label>Sort<select id="sort"><option value="score">Best score first</option><option value="disc">Biggest discount first</option><option value="cheap">Lowest price first</option><option value="new">Newest listing first</option></select></label>
-   <label class="ck"><input type="checkbox" id="graded" checked>Graded only</label>
-   <label class="ck"><input type="checkbox" id="clean">Hide flagged homes</label>
+   <button type="button" class="fbtn" id="fbtn" aria-controls="ctl" aria-expanded="false">Filters and sort</button>
+   <label class="opt">City<select id="city"><option value="">All cities</option></select></label>
+   <label class="opt">Type<select id="type"><option value="">Houses and townhouses</option><option>House</option><option>Townhouse</option></select></label>
+   <label class="opt">Sort<select id="sort"><option value="score">Best score first</option><option value="disc">Biggest discount first</option><option value="cheap">Lowest price first</option><option value="new">Newest listing first</option></select></label>
+   <label class="ck opt"><input type="checkbox" id="graded" checked>Graded only</label>
+   <label class="ck opt"><input type="checkbox" id="clean">Hide flagged homes</label>
   </form>
   <p class="count" id="count"></p>
-  <div class="cols" aria-hidden="true"><span>Score</span><span>Home</span><span>Asking, and where it sits against the estimate (the box is give or take 7%)</span><span>Six checks: price, lot, age, hazards, road, resale</span></div>
+  <div class="readkey">
+   <div><div class="ruler" aria-hidden="true"><span class="ax"></span><span class="band" style="left:36%;width:28%"></span><span class="est" style="left:50%"></span><span class="ak under" style="left:22%"></span></div>
+    <div class="rk-l" aria-hidden="true"><span>Cheaper</span><span>Estimate</span><span>Pricier</span></div>
+    <p>The dot is the asking price, against what similar homes nearby sold for. The box is the estimate's usual give or take of 7%, so a dot left of the box is a discount bigger than the estimate's own error.</p></div>
+   <div><div class="strip" aria-hidden="true"><i style="flex:30"><b style="height:100%"></b></i><i style="flex:20"><b style="height:85%"></b></i><i style="flex:15"><b style="height:62%"></b></i><i style="flex:10"><b style="height:100%"></b></i><i style="flex:10"><b style="height:70%"></b></i><i style="flex:10"><b style="height:90%"></b></i></div>
+    <p style="margin-top:8px">The six bars, left to right: price, lot, age, hazards, road, resale. Taller is better, and each is as wide as it counts toward the score.</p></div>
+  </div>
   <ul class="homes" id="homes"></ul>
   <button class="more" id="more" type="button" hidden>Show 40 more</button>
  </div>
@@ -276,7 +302,7 @@ const g=r=>r.score==null?'no':G[r.label]||'no';
 const disc=r=>r.estimate?(r.asking/r.estimate-1)*100:null;
 const CHECKS=[['price','Price',30],['lot','Lot',20],['bones','Age',15],['hazards','Hazards',10],['road','Road',10],['resale','Resale',10]];
 const TOWNS=['Huntington Beach','Fountain Valley','Garden Grove','Westminster'];
-let D,R,MAP,view=null,sel=null,shown=40;
+let D,R,MAP,view=null,sel=null,pick=null,shown=40,ptype='mouse';
 const store={get(){try{return JSON.parse(localStorage.getItem('aur-f')||'{}')}catch(e){return{}}},set(v){try{localStorage.setItem('aur-f',JSON.stringify(v))}catch(e){}}};
 
 async function getJSON(url,label){
@@ -317,15 +343,18 @@ function drawMap(){
   </svg><div class="tip" id="tip" hidden></div>`;
   $('zoom').innerHTML=['All',...TOWNS].map(t=>`<button type="button" data-t="${esc(t)}" aria-pressed="${t==='All'}">${esc(t)}</button>`).join('');
   const svg=$('msv'),tip=$('tip');
+  svg.addEventListener('pointerdown',e=>{ptype=e.pointerType||'mouse'});
   svg.addEventListener('pointermove',e=>{
-    const c=e.target.closest('circle.h');if(!c){tip.hidden=true;return}
+    if(e.pointerType!=='mouse'){tip.hidden=true;return}
+    const c=nearest(e,14);if(!c){tip.hidden=true;return}
     const r=R.find(x=>x.id===c.dataset.id);
     tip.innerHTML=`<b>${r.score==null?'—':r.score}</b> ${esc(r.score==null?'No score yet':r.label)}<br>${esc(r.address)}, ${esc(r.city)}<br>${mm(r.asking)}${r.estimate?', estimate '+mm(r.estimate):''}`;
     tip.hidden=false;const b=$('map').getBoundingClientRect();
     let x=e.clientX-b.left+14,y=e.clientY-b.top-10;if(x+tip.offsetWidth>b.width)x=e.clientX-b.left-tip.offsetWidth-14;
     tip.style.left=x+'px';tip.style.top=Math.max(0,y-tip.offsetHeight)+'px'});
   svg.addEventListener('pointerleave',()=>tip.hidden=true);
-  svg.addEventListener('click',e=>{const c=e.target.closest('circle.h');if(c)open(c.dataset.id,true)});
+  svg.addEventListener('click',e=>{const c=nearest(e,ptype==='mouse'?14:26);if(c)showPick(c.dataset.id)});
+  const mapRO=new ResizeObserver(sizeDots);mapRO.observe($('map'));
   $('zoom').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
     const t=b.dataset.t;$('city').value=t==='All'?'':t;apply()});
   // remember town boxes for zooming
@@ -335,13 +364,25 @@ function drawMap(){
 }
 function zoomTo(t){
   const svg=$('msv');if(!svg)return;const b=MAP.box[t]||MAP.box.All;svg.setAttribute('viewBox',b.map(v=>v.toFixed(1)).join(' '));
-  const k=b[2]/D.w;svg.querySelectorAll('circle.h').forEach(c=>{const r=+c.getAttribute('r');c.style.r=(c.classList.contains('no')?3.2:5.5)*Math.max(k,.45)+'px';c.style.strokeWidth=(1.2*Math.max(k,.45))+'px'});
+  const k=b[2]/D.w;
   svg.querySelectorAll('.town').forEach(x=>x.style.fontSize=24*Math.max(k,.45)+'px');
   svg.querySelectorAll('.fwy').forEach(x=>x.style.strokeWidth=3.2*Math.max(k,.5)+'px');
   svg.querySelectorAll('.major').forEach(x=>x.style.strokeWidth=1.6*Math.max(k,.5)+'px');
   svg.querySelectorAll('.minor').forEach(x=>x.style.strokeWidth=1.2*Math.max(k,.5)+'px');
-  $('ring').setAttribute('r',10*Math.max(k,.45));
+  sizeDots();
   $('zoom').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.t===(t||'All')));
+}
+// The dot nearest the pointer, within maxPx screen pixels: a finger can't hit a 7 px dot.
+function nearest(e,maxPx){
+  const svg=$('msv'),m=svg.getScreenCTM();if(!m)return null;let best=null,bd=maxPx*maxPx;
+  for(const c of svg.querySelectorAll('circle.h:not(.off)')){const x=c.cx.baseVal.value*m.a+m.e,y=c.cy.baseVal.value*m.d+m.f,d=(x-e.clientX)**2+(y-e.clientY)**2;if(d<bd){bd=d;best=c}}
+  return best;
+}
+// Keep dots a fixed size on screen, whatever the map's width or zoom.
+function sizeDots(){
+  const svg=$('msv'),m=svg?.getScreenCTM();if(!m||!m.a)return;const u=1/m.a,big=svg.clientWidth<500?4.5:5.5;
+  svg.querySelectorAll('circle.h').forEach(c=>{c.setAttribute('r',(c.classList.contains('no')?2.8:big)*u);c.style.strokeWidth=1.2*u+'px'});
+  const rg=$('ring');rg.setAttribute('r',(big+4.5)*u);rg.style.strokeWidth=2.4*u+'px';
 }
 
 /* ---------- list ---------- */
@@ -362,17 +403,18 @@ function strip(r){
   const cells=CHECKS.map(([k,n,w])=>{const v=r['p_'+k];return `<i style="flex:${w}" class="${v==null?'miss':''}" title="${n}: ${v==null?'no data':v}">${v==null?'':`<b style="height:${v}%"></b>`}</i>`}).join('');
   return `<div class="strip" role="img" aria-label="${esc(CHECKS.map(([k,n])=>n+' '+(r['p_'+k]??'no data')).join(', '))}">${cells}</div>`;
 }
+function metaOf(r){return [r.type==='Townhouse'?'Townhouse':'House',r.beds!=null&&r.beds+' bd',r.baths!=null&&r.baths+' ba',r.sqft&&n0(r.sqft)+' sq ft',r.lot&&r.type!=='Townhouse'&&n0(r.lot)+' sq ft lot',r.built&&'built '+r.built].filter(Boolean).join(', ')}
+const flagsOf=r=>{const fl=flagList(r);return fl.length?`<div class="flags">${fl.map(([i,t])=>`<span>${ICON[i]}${esc(t)}</span>`).join('')}</div>`:''};
 function row(r){
-  const fl=flagList(r);
-  const meta=[r.type==='Townhouse'?'Townhouse':'House',r.beds!=null&&r.beds+' bd',r.baths!=null&&r.baths+' ba',r.sqft&&n0(r.sqft)+' sq ft',r.lot&&r.type!=='Townhouse'&&n0(r.lot)+' sq ft lot',r.built&&'built '+r.built].filter(Boolean).join(', ');
+  const meta=metaOf(r);
   return `<li class="home ${g(r)}${sel===r.id?' open':''}" id="${esc(r.id)}"><button type="button" aria-expanded="${sel===r.id}" data-id="${esc(r.id)}">
    <div class="score${r.score==null?' no':''}">${r.score==null?'—':r.score}<small>${esc(r.score==null?'No score':r.label)}</small></div>
-   <div><div class="addr">${esc(r.address)}</div><div class="meta">${esc(r.city)}. ${esc(meta)}</div>${fl.length?`<div class="flags">${fl.map(([i,t])=>`<span>${ICON[i]}${esc(t)}</span>`).join('')}</div>`:''}</div>
+   <div><div class="addr">${esc(r.address)}</div><div class="meta">${esc(r.city)}. ${esc(meta)}</div>${flagsOf(r)}</div>
    <div class="price"><div class="ask">${money(r.asking)}</div><div class="vs">${vsText(r)}</div>${ruler(r)}</div>
    <div class="chk">${strip(r)}</div>
   </button>${sel===r.id?sheet(r):''}</li>`;
 }
-function sheet(r){
+function sheet(r,side){
   const pre78=r.built&&r.built<1978;
   const asks=['Any death in the home in the last 3 years? Sellers must disclose it; ask in writing.',
     pre78&&'Lead paint and asbestos test results (built '+r.built+').',
@@ -381,7 +423,7 @@ function sheet(r){
     r.days_listed>60&&'Why it has been listed '+r.days_listed+' days, and any price cuts.',
     'Permits for any additions or garage conversions.'].filter(Boolean);
   const vsCity=(v,w)=>v==null?'':` (${v===0?'same as':Math.abs(v)+'% '+(v<0?'under':'over')} the typical ${w} in the city)`;
-  return `<div class="sheet">
+  return `<div class="sheet${side?' side':''}">
    <div>
     ${r.too_cheap?`<div class="warnbox">Listed more than 20% under similar sales. That's rarely a real bargain: check for damage, a short sale, or a mistake in the listing before anything else.</div>`:''}
     <h3>${r.score==null?'Why there\'s no score':'The six checks'}</h3>
@@ -422,7 +464,9 @@ function apply(keepShown){
   $('more').hidden=rs.length<=shown;
   const ng=rs.filter(r=>r.score!=null).length;
   $('count').textContent=`${rs.length} ${rs.length===1?'home':'homes'}${gr()?'':', '+ng+' graded'}. Showing ${Math.min(shown,rs.length)}.`;
-  $('msv')?.querySelectorAll('circle.h').forEach(c=>c.classList.toggle('off',!ids.has(c.dataset.id)));
+  $('msv')?.querySelectorAll('circle.h').forEach(c=>c.classList.toggle('off',!ids.has(c.dataset.id)&&c.dataset.id!==pick));
+  const on=[f.city,f.type,f.sort!=='score',!f.graded,f.clean].filter(Boolean).length;
+  $('fbtn').textContent='Filters and sort'+(on?` (${on} on)`:'');
   zoomTo(f.city);
   const sh=rs.filter(r=>r.score!=null).sort((a,b)=>b.score-a.score||disc(a)-disc(b)).slice(0,10);
   $('short').innerHTML=sh.length?sh.map(r=>`<li><button type="button" data-id="${esc(r.id)}"><span class="sc" style="color:var(--g-${g(r)})">${r.score}</span><span class="ad">${esc(r.address)}<small>${esc(r.city)}, ${esc(r.label)}</small></span><span class="pr">${mm(r.asking)}<small>${disc(r)<0?Math.abs(Math.round(disc(r)))+'% under':Math.round(disc(r))+'% over'}</small></span></button></li>`).join(''):'<li class="soft" style="padding-top:12px">No graded homes match these filters.</li>';
@@ -430,16 +474,33 @@ function apply(keepShown){
 }
 const gr=()=>$('graded').checked;
 function ring(){
-  const rg=$('ring');if(!rg)return;const r=R.find(x=>x.id===sel);
+  const rg=$('ring');if(!rg)return;const r=R.find(x=>x.id===(pick||sel));
   if(r&&r.x!=null){rg.setAttribute('cx',r.x);rg.setAttribute('cy',r.y);rg.setAttribute('visibility','visible')}else rg.setAttribute('visibility','hidden');
 }
-function open(id,scroll){
-  const r=R.find(x=>x.id===id);if(!r)return;
-  sel=sel===id&&!scroll?null:id;
-  if(sel&&(!filtered().some(x=>x.id===id))){$('q').value='';$('city').value='';$('type').value='';$('clean').checked=false;if(r.score==null)$('graded').checked=false}
-  apply(true);
-  try{history.replaceState(null,'',sel?'#'+sel:location.pathname+location.search)}catch(e){}
-  if(sel&&scroll){const el=$(sel);el?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el?.querySelector('button')?.focus({preventScroll:true})}
+const setHash=id=>{try{history.replaceState(null,'',id?'#'+id:location.pathname+location.search)}catch(e){}};
+// A row in the list opens in place.
+function open(id){
+  if(!R.some(x=>x.id===id))return;
+  sel=sel===id?null:id;apply(true);setHash(sel);
+}
+// A dot on the map or a home in the shortlist opens beside the map, so the map stays in view.
+function showPick(id){
+  const r=R.find(x=>x.id===id);if(!r)return;pick=id;
+  $('pick').innerHTML=`<button type="button" class="back" id="back">Back to the top 10</button>
+   <div class="top ${g(r)}"><div class="score${r.score==null?' no':''}">${r.score==null?'—':r.score}<small>${esc(r.score==null?'No score':r.label)}</small></div>
+    <div><h2 class="addr" id="pickh" tabindex="-1">${esc(r.address)}</h2><div class="meta">${esc(r.city)}. ${esc(metaOf(r))}</div>${flagsOf(r)}</div>
+    <div class="price"><div class="ask">${money(r.asking)}</div><div class="vs">${vsText(r)}</div>${ruler(r)}</div>
+    ${r.score==null?'':`<div class="chk">${strip(r)}</div>`}</div>${sheet(r,true)}`;
+  $('pick').hidden=false;$('shortbox').hidden=true;
+  $('msv')?.querySelector(`circle.h[data-id="${CSS.escape(id)}"]`)?.classList.remove('off');
+  ring();setHash(id);
+  const t=$('pick').getBoundingClientRect().top;
+  if(t>innerHeight-120||t<0)$('pick').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  $('pickh').focus({preventScroll:true});
+}
+function closePick(){
+  const id=pick;pick=null;$('pick').hidden=true;$('shortbox').hidden=false;apply(true);setHash(sel);
+  $('short').querySelector(`button[data-id="${CSS.escape(id||'')}"]`)?.focus({preventScroll:true});
 }
 
 /* ---------- accuracy ---------- */
@@ -486,11 +547,13 @@ function drawScatter(){
   const f=store.get();for(const k of ['q','city','type','sort'])if(f[k]!=null)$(k).value=f[k];for(const k of ['graded','clean'])if(f[k]!=null)$(k).checked=f[k];
   drawMap();drawScatter();
   for(const id of ['q','city','type','sort','graded','clean'])$(id).addEventListener('input',()=>apply());
-  $('homes').addEventListener('click',e=>{if(e.target.closest('a'))return;const b=e.target.closest('.home>button');if(b)open(b.dataset.id,false)});
-  $('short').addEventListener('click',e=>{const b=e.target.closest('button');if(b)open(b.dataset.id,true)});
+  $('homes').addEventListener('click',e=>{if(e.target.closest('a'))return;const b=e.target.closest('.home>button');if(b)open(b.dataset.id)});
+  $('short').addEventListener('click',e=>{const b=e.target.closest('button');if(b)showPick(b.dataset.id)});
+  $('pick').addEventListener('click',e=>{if(e.target.closest('#back'))closePick()});
+  $('fbtn').addEventListener('click',()=>{const on=$('ctl').classList.toggle('show');$('fbtn').setAttribute('aria-expanded',on)});
   $('more').addEventListener('click',()=>{shown+=40;apply(true)});
-  const h=location.hash.slice(1);if(h&&R.some(r=>r.id===h))open(h,true);else apply();
-  addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==sel&&R.some(r=>r.id===h))open(h,true)});
+  apply();const h=location.hash.slice(1);if(h&&R.some(r=>r.id===h))showPick(h);
+  addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==sel&&h!==pick&&R.some(r=>r.id===h))showPick(h)});
 })();
 }
 </script>
