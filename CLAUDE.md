@@ -125,6 +125,8 @@ Results on 13 Dec 2026: 371 listings, 187 scored (17 Excellent, 85 Good). Top: 1
 - House grader, redesign (17 Dec 2026, map-first, plain page): https://claude.ai/artifact/KGWzs3DaGgcuzU389ztfGG —
   source `page/v2/index.html`; `python3 page/v2/build.py` (after `run_all.sh`) writes its `homes.json` and `roads.json`,
   published beside the page with publish_files. Not yet replacing the dashboard above.
+- Design canvas (18 Dec 2026): https://claude.ai/artifact/GGKYQ7jZiYTyjhBa4AZvTh. The chosen look is board **H**
+  (swipe, list and map); it's written up in `docs/design.md`. Build new pages to that doc. Not built yet.
 - Buyer's guide: https://claude.ai/artifact/QRfUx1LDhB8hMnWkCUiDeq
 - Grader spec (first version, not updated with test results): https://claude.ai/artifact/STiEtoutDcS3yRKFEKcybP
 - ZIP area backtest (superseded): https://claude.ai/artifact/8PCoSHU3qkBy22MnjdCcHu
