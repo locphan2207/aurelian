@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>West OC house grader</title>
+<meta name="claude:search" content="A private house-hunting tool: homes for sale plotted on a street map of four Orange County cities, each graded out of 100 on price against nearby sales, yard room, age, hazards, road noise and resale. Filter and sort the list, open any home beside the map for its six checks, closest sales and what to ask the seller. Clean white map-sheet look with a blue grade scale, like a surveyor's plat or an appraisal comparison sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;1,400&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0e171d);--ink:light-dark(#15222b,#e6ecef);--soft:light-dark(#56636c,#9fb0ba);
+--line:light-dark(#e3e7ea,#24323b);--panel:light-dark(#f3f6f8,#131f27);
+--minor:light-dark(#eef1f3,#18252e);--major:light-dark(#cfd6db,#2d3c46);--fwy:light-dark(#8a959d,#5d6d78);
+--sea:light-dark(#0a4c78,#7cc8f5);--g-ex:light-dark(#0a4c78,#7cc8f5);--g-gd:light-dark(#2b7fb8,#3e95cc);--g-fr:light-dark(#9cc3de,#2f5d7a);
+--g-wk:light-dark(#cdd4d9,#3d4a53);--warn:light-dark(#c2361f,#ff7a5c);--flood:light-dark(#3d8fd0,#5aa9e6);
+--cond:'Barlow Semi Condensed','Arial Narrow',sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-family:var(--cond);font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);letter-spacing:-.01em}
+h2{font-size:clamp(26px,3vw,36px)}
+h3{font-size:20px}
+p{margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--g-gd);outline-offset:2px}
+.band{padding:clamp(24px,3.5vw,48px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.soft{color:var(--soft)}
+.num{font-family:var(--cond);font-variant-numeric:tabular-nums}
+
+/* top */
+header .wrap{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:end;justify-content:space-between}
+header p{max-width:62ch;font-size:17px;margin-top:10px}
+.facts{display:flex;gap:28px;flex-wrap:wrap}
+.facts div{font-size:14px;color:var(--soft);line-height:1.25}
+.facts b{display:block;font:600 32px/1 var(--cond);color:var(--ink);margin-bottom:4px}
+
+/* hero: map + shortlist */
+.hero{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:start}
+.map{position:relative;background:var(--bg);border-radius:6px}
+.map svg{display:block;width:100%;height:auto;max-height:80vh;touch-action:manipulation}
+.map .minor{stroke:var(--minor);stroke-width:1.2;fill:none}
+.map .major{stroke:var(--major);stroke-width:1.6;fill:none}
+.map .fwy{stroke:var(--fwy);stroke-width:3.2;fill:none;stroke-linecap:round}
+.map .town{font:600 24px var(--cond);fill:var(--soft);paint-order:stroke;stroke:var(--bg);stroke-width:4px;letter-spacing:.02em}
+.map circle.h{cursor:pointer;stroke:var(--bg);stroke-width:1.2}
+.map circle.ex{fill:var(--g-ex)}.map circle.gd{fill:var(--g-gd)}.map circle.fr{fill:var(--g-fr)}.map circle.wk{fill:var(--g-wk)}
+.map circle.av{fill:var(--bg);stroke:var(--warn);stroke-width:1.6}
+.map circle.no{fill:var(--bg);stroke:var(--fwy);stroke-width:1}
+.map circle.off{opacity:.12;pointer-events:none}
+.map .ring{fill:none;stroke:var(--ink);stroke-width:2.2;pointer-events:none}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);box-shadow:0 6px 20px light-dark(#15222b22,#0008);border-radius:6px;padding:8px 10px;font-size:14px;line-height:1.35;white-space:nowrap}
+.tip b{font:600 16px var(--cond)}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--soft);margin-top:10px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
+.dot.ex{background:var(--g-ex)}.dot.gd{background:var(--g-gd)}.dot.fr{background:var(--g-fr)}.dot.wk{background:var(--g-wk)}
+.dot.av{border:2px solid var(--warn)}.dot.no{border:1.5px solid var(--fwy);width:9px;height:9px}
+.zoom{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.zoom button{min-height:36px;padding:4px 12px;border:1px solid var(--line);background:var(--bg);border-radius:18px;font-size:15px;cursor:pointer}
+.zoom button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+.short h2{margin-bottom:4px}
+.short ol{list-style:none;margin:14px 0 0;padding:0}
+.short li button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;width:100%;padding:10px 4px;border-top:1px solid var(--line)}
+.short li button:hover .ad{text-decoration:underline}
+.short li button:focus-visible{outline:3px solid var(--g-gd)}
+.short .sc{font:700 26px/1 var(--cond)}
+.short .ad{font:600 18px/1.2 var(--cond)}
+.short .pr{text-align:right;font:500 17px var(--cond)}
+.short small{display:block;font-size:14px;color:var(--soft);font-family:Barlow,sans-serif;font-weight:400}
+
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin:18px 0 8px}
+.controls label{display:flex;flex-direction:column;font-size:14px;color:var(--soft);gap:4px}
+.controls input[type=search],.controls select{font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.controls input[type=search]{width:min(240px,100%)}
+.controls .ck{flex-direction:row;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:16px}
+.controls .ck input{width:20px;height:20px;accent-color:var(--sea)}
+.count{font-size:15px;color:var(--soft);margin-bottom:6px}
+
+/* the list */
+.homes{list-style:none;margin:0;padding:0}
+.home{border-top:1px solid var(--line)}
+.home>button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:4.6em minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,.9fr);gap:8px 22px;align-items:center;padding:16px 4px}
+.home>button:focus-visible{outline:3px solid var(--g-gd);outline-offset:-3px}
+.home>button:hover .addr{text-decoration:underline}
+.home.open>button{background:var(--panel)}
+.score{font:700 38px/.9 var(--cond);font-variant-numeric:tabular-nums}
+.score small{display:block;font:500 15px/1.4 Barlow,sans-serif;margin-top:6px}
+.score.no{font-size:26px;color:var(--soft)}
+.ex .score{color:var(--g-ex)}.gd .score{color:var(--g-gd)}.av .score small,.av .score{color:var(--warn)}
+.addr{font:600 21px/1.15 var(--cond)}
+.meta{font-size:15px;color:var(--soft);margin-top:3px}
+.flags{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:14px;color:var(--warn)}
+.flags span{display:inline-flex;gap:5px;align-items:center}
+.flags svg{flex:none}
+.price .ask{font:600 21px/1.1 var(--cond)}
+.price .vs{font-size:15px;margin-top:2px}
+.under{color:var(--sea);font-weight:600}.over{color:var(--warn);font-weight:600}
+.ruler{position:relative;height:18px;margin-top:8px}
+.ruler .ax{position:absolute;left:0;right:0;top:8px;height:2px;background:var(--line)}
+.ruler .band{position:absolute;top:3px;height:12px;background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:0}
+.home.open .ruler .band{background:var(--bg)}
+.ruler .est{position:absolute;top:0;width:2px;height:18px;background:var(--soft)}
+.ruler .ak{position:absolute;top:3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--ink);border:2px solid var(--bg)}
+.ruler .ak.under{background:var(--sea)}.ruler .ak.over{background:var(--warn)}
+.strip{display:flex;gap:2px;height:30px;align-items:flex-end}
+.strip i{display:block;height:100%;background:var(--minor);position:relative;border-radius:1px}
+.strip i b{position:absolute;left:0;right:0;bottom:0;background:var(--g-gd)}
+.strip i.miss{background:repeating-linear-gradient(135deg,var(--minor) 0 3px,transparent 3px 6px)}
+.readkey{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px 40px;padding:14px 16px;margin-bottom:10px;background:var(--panel);border-radius:6px;font-size:14px;color:var(--soft);line-height:1.4}
+.readkey .ruler,.readkey .strip{max-width:300px}
+.readkey .strip{height:22px;margin-top:8px}
+.rk-l{display:flex;justify-content:space-between;max-width:300px;font-size:13px;margin:2px 0 6px}
+.fbtn{display:none;min-height:44px;padding:6px 16px;border:1px solid var(--ink);border-radius:6px;background:var(--bg);font-weight:600;cursor:pointer}
+.pick .back{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font-weight:600;color:var(--sea);text-decoration:underline}
+.pick .back:focus-visible{outline:3px solid var(--g-gd)}
+#pickh:focus{outline:none}
+.pick .top{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:4px 14px;margin:6px 0 14px}
+.pick .top .addr{font-size:26px}
+.pick .price{grid-column:2;margin-top:8px}
+.pick .chk{grid-column:2;margin-top:10px}
+.sheet.side{grid-template-columns:minmax(0,1fr);padding:0;background:none;gap:4px}
+.sheet.side .ruler .band{background:var(--panel)}
+
+/* open sheet */
+.sheet{padding:6px 4px 26px 4px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px 40px;background:var(--panel);padding-inline:calc(4.6em + 26px) 16px}
+.sheet h3{margin:8px 0 10px}
+.checks{display:grid;gap:12px}
+.ck-row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.4em;gap:2px 12px;align-items:center}
+.ck-row .nm{font:600 17px var(--cond)}
+.ck-row .nm small{display:block;font:400 13px Barlow,sans-serif;color:var(--soft)}
+.ck-row .bar{height:10px;background:var(--bg);border-radius:2px;overflow:hidden}
+.ck-row .bar b{display:block;height:100%;background:var(--g-gd)}
+.ck-row .v{font:600 18px var(--cond);text-align:right}
+.ck-row p{grid-column:2/4;font-size:15px;color:var(--soft);line-height:1.4}
+.facts2{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;font-size:15px}
+.facts2 dt{color:var(--soft)}.facts2 dd{margin:0}
+.ask-list{margin:6px 0 0;padding-left:1.2em;font-size:15px}
+.ask-list li{margin-bottom:4px}
+.go{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;margin-top:14px;border-radius:6px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600}
+.warnbox{border-left:4px solid var(--warn);padding:8px 12px;margin-bottom:12px;background:var(--bg);font-size:15px}
+.more{display:block;margin:18px auto 0;min-height:44px;padding:8px 22px;border:1px solid var(--ink);border-radius:6px;background:var(--bg);cursor:pointer;font-weight:600}
+
+/* accuracy */
+.acc{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(16px,3vw,48px);align-items:start}
+.scatter{position:relative}
+.scatter svg{display:block;width:100%}
+.scatter text{font:13px Barlow,sans-serif;fill:var(--soft)}
+.scatter .grid{stroke:var(--line)}
+.scatter .ref{stroke:var(--soft)}
+.scatter .bd{fill:var(--panel)}
+.scatter circle{fill:var(--g-gd);fill-opacity:.55}
+.big{display:flex;gap:28px;flex-wrap:wrap;margin:18px 0}
+.big div{font-size:15px;color:var(--soft);max-width:16em;line-height:1.35}
+.big b{display:block;font:700 46px/1 var(--cond);color:var(--sea);margin-bottom:6px}
+.mbar{margin-top:14px}
+.mbar div{display:grid;grid-template-columns:minmax(0,1fr) 3.4em;gap:4px 10px;align-items:center;font-size:15px;margin-bottom:10px}
+.mbar span{grid-column:1/3}
+.mbar i{display:block;height:14px;background:var(--g-fr);border-radius:2px}
+.mbar i.now{background:var(--sea)}
+.mbar b{font:600 18px var(--cond);text-align:right}
+
+/* weights */
+.wt{display:flex;height:56px;gap:3px;margin:18px 0 12px}
+.wt div{background:var(--g-ex);color:light-dark(#fff,#0e171d);padding:6px 8px;font:600 16px/1.1 var(--cond);border-radius:2px;overflow:hidden}
+.wt div:nth-child(2){background:var(--g-gd)}.wt div:nth-child(n+3){background:var(--g-fr);color:var(--ink)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px 32px;font-size:15px}
+.rules h3{font-size:18px;margin-bottom:2px}
+.labels{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:20px;font-size:15px}
+.labels span{display:inline-flex;gap:8px;align-items:center}
+footer{font-size:14px;color:var(--soft);border-top:1px solid var(--line)}
+footer p{max-width:80ch;margin-bottom:6px}
+.load{padding:40px 0;font-size:17px;color:var(--soft)}
+
+@media (max-width:900px){
+ .hero,.acc{grid-template-columns:minmax(0,1fr)}
+ .home>button{grid-template-columns:4em minmax(0,1fr);gap:10px 14px}
+ .home>button .price,.home>button .chk{grid-column:2}
+ .sheet{grid-template-columns:minmax(0,1fr);padding-inline:16px}
+}
+@media (max-width:700px){
+ .fbtn{display:inline-flex;align-items:center}
+ .controls:not(.show) .opt{display:none}
+}
+@media (prefers-reduced-motion:no-preference){.map svg{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <div>
+   <h1>West OC homes for sale, graded</h1>
+   <p id="lede">Every listing in your Redfin downloads, scored out of 100 on price, yard room for an ADU, age, hazards, road noise and resale. Click any dot or row for the full sheet.</p>
+  </div>
+  <div class="facts" id="facts" aria-live="polite"></div>
+ </div>
+</header>
+
+<main>
+<section class="band" style="padding-top:0">
+ <div class="wrap hero">
+  <div>
+   <div class="zoom" id="zoom" role="group" aria-label="Zoom the map to a city"></div>
+   <div class="map" id="map"><p class="load" id="load">Loading homes…</p></div>
+   <div class="key" aria-label="Map key">
+    <span><i class="dot ex"></i>Excellent 85+</span><span><i class="dot gd"></i>Good 70+</span><span><i class="dot fr"></i>Fair 55+</span><span><i class="dot wk"></i>Weak 40+</span><span><i class="dot av"></i>Avoid</span><span><i class="dot no"></i>No score yet</span><span><svg width="22" height="8" aria-hidden="true"><path d="M1 4H21" stroke="var(--fwy)" stroke-width="3.2"/></svg>Freeway</span>
+   </div>
+  </div>
+  <div class="short" id="side">
+   <div id="shortbox">
+    <h2>Worth a visit</h2>
+    <p class="soft">Highest scores in the area you're looking at. Click one, or any dot on the map, to see it here.</p>
+    <ol id="short"></ol>
+   </div>
+   <div class="pick" id="pick" hidden></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="list" style="padding-top:0">
+ <div class="wrap">
+  <h2>Every home</h2>
+  <form class="controls" id="ctl" onsubmit="return false">
+   <label>Find an address<input type="search" id="q" placeholder="Street or ZIP" autocomplete="off"></label>
+   <button type="button" class="fbtn" id="fbtn" aria-controls="ctl" aria-expanded="false">Filters and sort</button>
+   <label class="opt">City<select id="city"><option value="">All cities</option></select></label>
+   <label class="opt">Type<select id="type"><option value="">Houses and townhouses</option><option>House</option><option>Townhouse</option></select></label>
+   <label class="opt">Sort<select id="sort"><option value="score">Best score first</option><option value="disc">Biggest discount first</option><option value="cheap">Lowest price first</option><option value="new">Newest listing first</option></select></label>
+   <label class="ck opt"><input type="checkbox" id="graded" checked>Graded only</label>
+   <label class="ck opt"><input type="checkbox" id="clean">Hide flagged homes</label>
+  </form>
+  <p class="count" id="count"></p>
+  <div class="readkey">
+   <div><div class="ruler" aria-hidden="true"><span class="ax"></span><span class="band" style="left:36%;width:28%"></span><span class="est" style="left:50%"></span><span class="ak under" style="left:22%"></span></div>
+    <div class="rk-l" aria-hidden="true"><span>Cheaper</span><span>Estimate</span><span>Pricier</span></div>
+    <p>The dot is the asking price, against what similar homes nearby sold for. The box is the estimate's usual give or take of 7%, so a dot left of the box is a discount bigger than the estimate's own error.</p></div>
+   <div><div class="strip" aria-hidden="true"><i style="flex:30"><b style="height:100%"></b></i><i style="flex:20"><b style="height:85%"></b></i><i style="flex:15"><b style="height:62%"></b></i><i style="flex:10"><b style="height:100%"></b></i><i style="flex:10"><b style="height:70%"></b></i><i style="flex:10"><b style="height:90%"></b></i></div>
+    <p style="margin-top:8px">The six bars, left to right: price, lot, age, hazards, road, resale. Taller is better, and each is as wide as it counts toward the score.</p></div>
+  </div>
+  <ul class="homes" id="homes"></ul>
+  <button class="more" id="more" type="button" hidden>Show 40 more</button>
+ </div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+ <div class="wrap acc">
+  <div>
+   <h2>Can it tell what a house is worth?</h2>
+   <p class="soft" style="margin-top:8px;max-width:60ch">Each dot is a home that sold. The grader priced it using only sales from before it, as if it had just been listed. On the diagonal is a perfect guess; inside the shaded band is within 10%. Point at a dot for the home.</p>
+   <div class="scatter" id="scatter"></div>
+  </div>
+  <div>
+   <div class="big" id="big"></div>
+   <p style="max-width:40ch">So read every estimate as give or take about 7%. A home listed inside that range is priced about right; one listed well under it is either a real discount or has something wrong with it.</p>
+   <div class="mbar" id="mbar"></div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>How the score adds up</h2>
+  <p class="soft" style="margin-top:8px;max-width:64ch">Six checks, each out of 100, weighted by how much they matter to living in the house and selling or renting it later. A check with no data is left out and the rest count for more. No price estimate means no score at all.</p>
+  <div class="wt" aria-hidden="true"><div style="flex:30">Price 30</div><div style="flex:20">Lot 20</div><div style="flex:15">Age 15</div><div style="flex:10">Hazards 10</div><div style="flex:10">Road 10</div><div style="flex:10">Resale 10</div></div>
+  <div class="rules">
+   <div><h3>Price</h3><p>Asking against the estimate: the middle price of up to 8 similar homes that sold within a mile in the last year, moved to today's market. 60 points at the estimate, up 3 for each % under, down 5 for each % over.</p></div>
+   <div><h3>Lot</h3><p>Yard left after the house: lot minus three-quarters of the house size. 4,500 sq ft or more is room for a backyard ADU (a small second home to rent out). Townhouses and shared HOA land score 15.</p></div>
+   <div><h3>Age</h3><p>Newer scores higher. Built before 1978: test for lead paint and asbestos. Points off when there are fewer than half as many baths as beds.</p></div>
+   <div><h3>Hazards</h3><p>FEMA flood zone A means flood insurance is required with a mortgage. Also tsunami evacuation areas and oil wells within 300 ft, which can block an ADU.</p></div>
+   <div><h3>Road</h3><p>Within 300 ft of a major road, or 1,000 ft of a freeway. Busy-road homes sold about 2% under their neighbours, so the estimate drops 2% too.</p></div>
+   <div><h3>Resale</h3><p>Houses resell more easily than townhouses; 3 or 4 bedrooms is what most buyers want. A house with an HOA of $150 a month or more loses points.</p></div>
+  </div>
+  <div class="labels"><span><i class="dot ex"></i>85+ Excellent</span><span><i class="dot gd"></i>70+ Good</span><span><i class="dot fr"></i>55+ Fair</span><span><i class="dot wk"></i>40+ Weak</span><span><i class="dot av"></i>Under 40 Avoid. Also any home asking over 15% above its estimate.</span></div>
+ </div>
+</section>
+</main>
+
+<footer class="band">
+ <div class="wrap" id="foot">
+  <p>Listings and sales from your Redfin downloads of 13 Dec 2026. Maps: FEMA flood zones, California oil and gas wells, state liquefaction zones, Overture Maps roads, Zillow home values by ZIP.</p>
+  <p>The state's tsunami map asked for a login when this page was rebuilt on 17 Dec, so tsunami areas aren't flagged here yet.</p>
+  <p>Not checked: schools, crime, condition and photos, airport noise, Mello-Roos taxes. California sellers must disclose a death in the home within the last 3 years: ask in writing.</p>
+ </div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>v==null?'—':'$'+Math.round(v).toLocaleString('en-US');
+const mm=v=>v==null?'—':v>=1e6?'$'+(v/1e6).toFixed(2)+'M':'$'+Math.round(v/1e3)+'K';
+const n0=v=>v==null?'—':Math.round(v).toLocaleString('en-US');
+const G={Excellent:'ex',Good:'gd',Fair:'fr',Weak:'wk',Avoid:'av'};
+const g=r=>r.score==null?'no':G[r.label]||'no';
+const disc=r=>r.estimate?(r.asking/r.estimate-1)*100:null;
+const CHECKS=[['price','Price',30],['lot','Lot',20],['bones','Age',15],['hazards','Hazards',10],['road','Road',10],['resale','Resale',10]];
+const TOWNS=['Huntington Beach','Fountain Valley','Garden Grove','Westminster'];
+let D,R,MAP,view=null,sel=null,pick=null,shown=40,ptype='mouse';
+const store={get(){try{return JSON.parse(localStorage.getItem('aur-f')||'{}')}catch(e){return{}}},set(v){try{localStorage.setItem('aur-f',JSON.stringify(v))}catch(e){}}};
+
+async function getJSON(url,label){
+  const res=await fetch(url);const rd=res.body.getReader();let got=0,parts=[];
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$('load').textContent='Loading '+label+'… '+Math.round(got/1024)+' KB'}
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+
+/* ---------- icons for flags, drawn like map symbols ---------- */
+const ICON={
+ road:'<svg width="18" height="10" aria-hidden="true"><path d="M1 3H17M1 7H17" stroke="currentColor" stroke-width="1.6"/></svg>',
+ fwy:'<svg width="18" height="10" aria-hidden="true"><path d="M1 5H17" stroke="currentColor" stroke-width="4"/></svg>',
+ flood:'<svg width="18" height="10" aria-hidden="true"><path d="M1 3q2-2 4 0t4 0 4 0 4 0M1 8q2-2 4 0t4 0 4 0 4 0" fill="none" stroke="var(--flood)" stroke-width="1.6"/></svg>',
+ well:'<svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6" cy="6" r="1.6" fill="currentColor"/></svg>',
+ warn:'<svg width="12" height="12" aria-hidden="true"><path d="M6 1L11 11H1Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'};
+function flagList(r){
+  const f=[];
+  if(r.too_cheap)f.push(['warn','Too cheap to trust: find out why first']);
+  const t=r.flags||'';
+  if(/flood/.test(t))f.push(['flood','Flood insurance required']);
+  if(/busy road/.test(t))f.push(['road','On a busy road']);
+  if(/freeway/.test(t))f.push(['fwy','Next to a freeway']);
+  const w=t.match(/oil well[^,]*/);if(w)f.push(['well',w[0].charAt(0).toUpperCase()+w[0].slice(1)]);
+  return f;
+}
+
+/* ---------- map ---------- */
+function drawMap(){
+  const W=D.w,H=D.h;
+  const towns=TOWNS.map(t=>{const rs=R.filter(r=>r.city===t&&r.x!=null);return{t,x:rs.reduce((a,r)=>a+r.x,0)/rs.length,y:rs.reduce((a,r)=>a+r.y,0)/rs.length,rs}});
+  // draw worst first so good homes sit on top
+  const order=[...R].filter(r=>r.x!=null).sort((a,b)=>(a.score??-1)-(b.score??-1));
+  $('map').innerHTML=`<svg id="msv" viewBox="0 0 ${W} ${H}" role="img" aria-label="Street map of the four cities with every home for sale as a dot coloured by its grade">
+   <path class="minor" d="${MAP.roads.minor}"/><path class="major" d="${MAP.roads.major}"/><path class="fwy" d="${MAP.roads.freeway}"/>
+   ${towns.map(t=>`<text class="town" x="${t.x.toFixed(0)}" y="${t.y.toFixed(0)}" text-anchor="middle">${esc(t.t)}</text>`).join('')}
+   <g id="dots">${order.map(r=>`<circle class="h ${g(r)}" data-id="${esc(r.id)}" cx="${r.x}" cy="${r.y}" r="${r.score==null?3.2:5.5}"><title>${esc(r.address)}, ${r.score==null?'no score':esc(r.score+' '+r.label)}</title></circle>`).join('')}</g>
+   <circle class="ring" id="ring" r="10" visibility="hidden"/>
+  </svg><div class="tip" id="tip" hidden></div>`;
+  $('zoom').innerHTML=['All',...TOWNS].map(t=>`<button type="button" data-t="${esc(t)}" aria-pressed="${t==='All'}">${esc(t)}</button>`).join('');
+  const svg=$('msv'),tip=$('tip');
+  svg.addEventListener('pointerdown',e=>{ptype=e.pointerType||'mouse'});
+  svg.addEventListener('pointermove',e=>{
+    if(e.pointerType!=='mouse'){tip.hidden=true;return}
+    const c=nearest(e,14);if(!c){tip.hidden=true;return}
+    const r=R.find(x=>x.id===c.dataset.id);
+    tip.innerHTML=`<b>${r.score==null?'—':r.score}</b> ${esc(r.score==null?'No score yet':r.label)}<br>${esc(r.address)}, ${esc(r.city)}<br>${mm(r.asking)}${r.estimate?', estimate '+mm(r.estimate):''}`;
+    tip.hidden=false;const b=$('map').getBoundingClientRect();
+    let x=e.clientX-b.left+14,y=e.clientY-b.top-10;if(x+tip.offsetWidth>b.width)x=e.clientX-b.left-tip.offsetWidth-14;
+    tip.style.left=x+'px';tip.style.top=Math.max(0,y-tip.offsetHeight)+'px'});
+  svg.addEventListener('pointerleave',()=>tip.hidden=true);
+  svg.addEventListener('click',e=>{const c=nearest(e,ptype==='mouse'?14:26);if(c)showPick(c.dataset.id)});
+  const mapRO=new ResizeObserver(sizeDots);mapRO.observe($('map'));
+  $('zoom').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    const t=b.dataset.t;$('city').value=t==='All'?'':t;apply()});
+  // remember town boxes for zooming
+  MAP.box={All:[0,0,W,H]};
+  for(const t of towns){const xs=t.rs.map(r=>r.x),ys=t.rs.map(r=>r.y);let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    const pad=30,w=x1-x0+2*pad,h=y1-y0+2*pad,s=Math.max(w/W,h/H);const cw=W*s,ch=H*s,cx=(x0+x1)/2,cy=(y0+y1)/2;MAP.box[t.t]=[cx-cw/2,cy-ch/2,cw,ch]}
+}
+function zoomTo(t){
+  const svg=$('msv');if(!svg)return;const b=MAP.box[t]||MAP.box.All;svg.setAttribute('viewBox',b.map(v=>v.toFixed(1)).join(' '));
+  const k=b[2]/D.w;
+  svg.querySelectorAll('.town').forEach(x=>x.style.fontSize=24*Math.max(k,.45)+'px');
+  svg.querySelectorAll('.fwy').forEach(x=>x.style.strokeWidth=3.2*Math.max(k,.5)+'px');
+  svg.querySelectorAll('.major').forEach(x=>x.style.strokeWidth=1.6*Math.max(k,.5)+'px');
+  svg.querySelectorAll('.minor').forEach(x=>x.style.strokeWidth=1.2*Math.max(k,.5)+'px');
+  sizeDots();
+  $('zoom').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.t===(t||'All')));
+}
+// The dot nearest the pointer, within maxPx screen pixels: a finger can't hit a 7 px dot.
+function nearest(e,maxPx){
+  const svg=$('msv'),m=svg.getScreenCTM();if(!m)return null;let best=null,bd=maxPx*maxPx;
+  for(const c of svg.querySelectorAll('circle.h:not(.off)')){const x=c.cx.baseVal.value*m.a+m.e,y=c.cy.baseVal.value*m.d+m.f,d=(x-e.clientX)**2+(y-e.clientY)**2;if(d<bd){bd=d;best=c}}
+  return best;
+}
+// Keep dots a fixed size on screen, whatever the map's width or zoom.
+function sizeDots(){
+  const svg=$('msv'),m=svg?.getScreenCTM();if(!m||!m.a)return;const u=1/m.a,big=svg.clientWidth<500?4.5:5.5;
+  svg.querySelectorAll('circle.h').forEach(c=>{c.setAttribute('r',(c.classList.contains('no')?2.8:big)*u);c.style.strokeWidth=1.2*u+'px'});
+  const rg=$('ring');rg.setAttribute('r',(big+4.5)*u);rg.style.strokeWidth=2.4*u+'px';
+}
+
+/* ---------- list ---------- */
+function ruler(r){
+  const d=disc(r);if(d==null)return '';
+  const X=v=>Math.max(0,Math.min(100,(v+25)*2));
+  const cls=d<=-7?'under':d>15?'over':'';
+  return `<div class="ruler" aria-hidden="true"><span class="ax"></span><span class="band" style="left:${X(-7)}%;width:${X(7)-X(-7)}%"></span><span class="est" style="left:${X(0)}%"></span><span class="ak ${cls}" style="left:${X(d)}%"></span></div>`;
+}
+function vsText(r){
+  const d=disc(r);if(d==null)return '<span class="soft">Too few similar sales nearby to estimate</span>';
+  const a=Math.abs(Math.round(d));
+  if(a<1)return 'Asking matches the estimate of '+mm(r.estimate);
+  return `<span class="${d<0?'under':d>15?'over':''}">${a}% ${d<0?'under':'over'}</span> the estimate of ${mm(r.estimate)}`;
+}
+function strip(r){
+  if(r.score==null)return '';
+  const cells=CHECKS.map(([k,n,w])=>{const v=r['p_'+k];return `<i style="flex:${w}" class="${v==null?'miss':''}" title="${n}: ${v==null?'no data':v}">${v==null?'':`<b style="height:${v}%"></b>`}</i>`}).join('');
+  return `<div class="strip" role="img" aria-label="${esc(CHECKS.map(([k,n])=>n+' '+(r['p_'+k]??'no data')).join(', '))}">${cells}</div>`;
+}
+function metaOf(r){return [r.type==='Townhouse'?'Townhouse':'House',r.beds!=null&&r.beds+' bd',r.baths!=null&&r.baths+' ba',r.sqft&&n0(r.sqft)+' sq ft',r.lot&&r.type!=='Townhouse'&&n0(r.lot)+' sq ft lot',r.built&&'built '+r.built].filter(Boolean).join(', ')}
+const flagsOf=r=>{const fl=flagList(r);return fl.length?`<div class="flags">${fl.map(([i,t])=>`<span>${ICON[i]}${esc(t)}</span>`).join('')}</div>`:''};
+function row(r){
+  const meta=metaOf(r);
+  return `<li class="home ${g(r)}${sel===r.id?' open':''}" id="${esc(r.id)}"><button type="button" aria-expanded="${sel===r.id}" data-id="${esc(r.id)}">
+   <div class="score${r.score==null?' no':''}">${r.score==null?'—':r.score}<small>${esc(r.score==null?'No score':r.label)}</small></div>
+   <div><div class="addr">${esc(r.address)}</div><div class="meta">${esc(r.city)}. ${esc(meta)}</div>${flagsOf(r)}</div>
+   <div class="price"><div class="ask">${money(r.asking)}</div><div class="vs">${vsText(r)}</div>${ruler(r)}</div>
+   <div class="chk">${strip(r)}</div>
+  </button>${sel===r.id?sheet(r):''}</li>`;
+}
+function sheet(r,side){
+  const pre78=r.built&&r.built<1978;
+  const asks=['Any death in the home in the last 3 years? Sellers must disclose it; ask in writing.',
+    pre78&&'Lead paint and asbestos test results (built '+r.built+').',
+    /flood/.test(r.flags||'')&&'A flood insurance quote before you offer: it is required with a mortgage here.',
+    r.well_ft!=null&&r.well_ft<=300&&'Where the oil well is, and whether it was plugged to today\'s standard. It can block an ADU.',
+    r.days_listed>60&&'Why it has been listed '+r.days_listed+' days, and any price cuts.',
+    'Permits for any additions or garage conversions.'].filter(Boolean);
+  const vsCity=(v,w)=>v==null?'':` (${v===0?'same as':Math.abs(v)+'% '+(v<0?'under':'over')} the typical ${w} in the city)`;
+  return `<div class="sheet${side?' side':''}">
+   <div>
+    ${r.too_cheap?`<div class="warnbox">Listed more than 20% under similar sales. That's rarely a real bargain: check for damage, a short sale, or a mistake in the listing before anything else.</div>`:''}
+    <h3>${r.score==null?'Why there\'s no score':'The six checks'}</h3>
+    ${r.score==null?`<p>There aren't 3 similar homes that sold within a mile in the last year${r.city==='Huntington Beach'?'. Huntington Beach has no sold file yet; adding one would score most of these':''}. A score that never checked the price would mislead, so none is given.</p>`:
+    `<div class="checks">${CHECKS.map(([k,n,w])=>{const v=r['p_'+k];return `<div class="ck-row"><div class="nm">${n}<small>weight ${w}</small></div><div class="bar">${v==null?'':`<b style="width:${v}%"></b>`}</div><div class="v">${v??'—'}</div><p>${esc(r['why_'+k]||'no data')}</p></div>`}).join('')}</div>`}
+   </div>
+   <div>
+    <h3>The numbers</h3>
+    <dl class="facts2">
+     <dt>Asking</dt><dd>${money(r.asking)}${r.days_listed!=null?`, listed ${r.days_listed} days`:''}</dd>
+     <dt>Estimate</dt><dd>${r.estimate?money(r.estimate)+` from ${r.comps_used} sales, give or take 7%`:'None'}</dd>
+     <dt>Offer</dt><dd>${r.offer?`<b>${money(r.offer)}</b>, 2% under the lower of asking and estimate${r.days_listed&&r.offer<Math.min(r.asking,r.estimate||1e12)*.97?' (4%: it has sat a long time)':''}`:'—'}</dd>
+     ${r.comps?`<dt>Closest sales</dt><dd>${esc(r.comps)}</dd>`:''}
+     <dt>Per month</dt><dd>${money(r.monthly)} with 20% down at 6% over 30 years, plus tax, insurance${r.hoa?' and $'+n0(r.hoa)+' HOA':''}</dd>
+     ${r.per_sqft?`<dt>Per sq ft</dt><dd>$${n0(r.per_sqft)} of house${esc(vsCity(r.per_sqft_vs_city,'listing'))}${r.per_lot_sqft?`; $${n0(r.per_lot_sqft)} of lot${esc(vsCity(r.per_lot_vs_city,'listing'))}`:''}</dd>`:''}
+    </dl>
+    <h3 style="margin-top:18px">Ask before you offer</h3>
+    <ul class="ask-list">${asks.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>
+    ${typeof r.url==='string'&&r.url.startsWith('https://')?`<a class="go" href="${esc(r.url)}" target="_blank" rel="noopener">Open on Redfin</a>`:''}
+   </div></div>`;
+}
+
+function filtered(){
+  const q=$('q').value.trim().toLowerCase(),c=$('city').value,t=$('type').value,gr=$('graded').checked,cl=$('clean').checked;
+  return R.filter(r=>(!c||r.city===c)&&(!t||r.type===t)&&(!gr||r.score!=null)&&(!cl||(!r.flags&&!r.too_cheap))&&(!q||(r.address+' '+r.zip+' '+r.city).toLowerCase().includes(q)));
+}
+function sorted(rs){
+  const s=$('sort').value,k={score:r=>-(r.score??-1),disc:r=>disc(r)??99,cheap:r=>r.asking??1e12,new:r=>r.days_listed??1e6}[s];
+  return [...rs].sort((a,b)=>k(a)-k(b)||(b.score??-1)-(a.score??-1));
+}
+function apply(keepShown){
+  const f={q:$('q').value,city:$('city').value,type:$('type').value,sort:$('sort').value,graded:$('graded').checked,clean:$('clean').checked};store.set(f);
+  if(!keepShown)shown=40;
+  const rs=sorted(filtered()),ids=new Set(rs.map(r=>r.id));
+  if(sel&&!ids.has(sel)&&!keepShown)shown=Math.max(shown,40);
+  const list=rs.slice(0,shown);if(sel&&ids.has(sel)&&!list.some(r=>r.id===sel)){const i=rs.findIndex(r=>r.id===sel);shown=Math.ceil((i+1)/40)*40;list.splice(0,list.length,...rs.slice(0,shown))}
+  $('homes').innerHTML=list.length?list.map(row).join(''):'<li class="load">No homes match. Clear the search or turn off "Hide flagged homes".</li>';
+  $('more').hidden=rs.length<=shown;
+  const ng=rs.filter(r=>r.score!=null).length;
+  $('count').textContent=`${rs.length} ${rs.length===1?'home':'homes'}${gr()?'':', '+ng+' graded'}. Showing ${Math.min(shown,rs.length)}.`;
+  $('msv')?.querySelectorAll('circle.h').forEach(c=>c.classList.toggle('off',!ids.has(c.dataset.id)&&c.dataset.id!==pick));
+  const on=[f.city,f.type,f.sort!=='score',!f.graded,f.clean].filter(Boolean).length;
+  $('fbtn').textContent='Filters and sort'+(on?` (${on} on)`:'');
+  zoomTo(f.city);
+  const sh=rs.filter(r=>r.score!=null).sort((a,b)=>b.score-a.score||disc(a)-disc(b)).slice(0,10);
+  $('short').innerHTML=sh.length?sh.map(r=>`<li><button type="button" data-id="${esc(r.id)}"><span class="sc" style="color:var(--g-${g(r)})">${r.score}</span><span class="ad">${esc(r.address)}<small>${esc(r.city)}, ${esc(r.label)}</small></span><span class="pr">${mm(r.asking)}<small>${disc(r)<0?Math.abs(Math.round(disc(r)))+'% under':Math.round(disc(r))+'% over'}</small></span></button></li>`).join(''):'<li class="soft" style="padding-top:12px">No graded homes match these filters.</li>';
+  ring();
+}
+const gr=()=>$('graded').checked;
+function ring(){
+  const rg=$('ring');if(!rg)return;const r=R.find(x=>x.id===(pick||sel));
+  if(r&&r.x!=null){rg.setAttribute('cx',r.x);rg.setAttribute('cy',r.y);rg.setAttribute('visibility','visible')}else rg.setAttribute('visibility','hidden');
+}
+const setHash=id=>{try{history.replaceState(null,'',id?'#'+id:location.pathname+location.search)}catch(e){}};
+// A row in the list opens in place.
+function open(id){
+  if(!R.some(x=>x.id===id))return;
+  sel=sel===id?null:id;apply(true);setHash(sel);
+}
+// A dot on the map or a home in the shortlist opens beside the map, so the map stays in view.
+function showPick(id){
+  const r=R.find(x=>x.id===id);if(!r)return;pick=id;
+  $('pick').innerHTML=`<button type="button" class="back" id="back">Back to the top 10</button>
+   <div class="top ${g(r)}"><div class="score${r.score==null?' no':''}">${r.score==null?'—':r.score}<small>${esc(r.score==null?'No score':r.label)}</small></div>
+    <div><h2 class="addr" id="pickh" tabindex="-1">${esc(r.address)}</h2><div class="meta">${esc(r.city)}. ${esc(metaOf(r))}</div>${flagsOf(r)}</div>
+    <div class="price"><div class="ask">${money(r.asking)}</div><div class="vs">${vsText(r)}</div>${ruler(r)}</div>
+    ${r.score==null?'':`<div class="chk">${strip(r)}</div>`}</div>${sheet(r,true)}`;
+  $('pick').hidden=false;$('shortbox').hidden=true;
+  $('msv')?.querySelector(`circle.h[data-id="${CSS.escape(id)}"]`)?.classList.remove('off');
+  ring();setHash(id);
+  const t=$('pick').getBoundingClientRect().top;
+  if(t>innerHeight-120||t<0)$('pick').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  $('pickh').focus({preventScroll:true});
+}
+function closePick(){
+  const id=pick;pick=null;$('pick').hidden=true;$('shortbox').hidden=false;apply(true);setHash(sel);
+  $('short').querySelector(`button[data-id="${CSS.escape(id||'')}"]`)?.focus({preventScroll:true});
+}
+
+/* ---------- accuracy ---------- */
+function drawScatter(){
+  const box=$('scatter'),rows=D.test.filter(t=>t.sold_price&&t.estimate);
+  const draw=()=>{
+    const W=box.clientWidth||600,H=Math.max(280,Math.min(440,W*.72)),M={t:14,r:12,b:40,l:52};
+    const lo=Math.min(...rows.map(r=>Math.min(r.sold_price,r.estimate)))*.92,hi=Math.max(...rows.map(r=>Math.max(r.sold_price,r.estimate)))*1.04;
+    const L=v=>Math.log(v),x=v=>M.l+(L(v)-L(lo))/(L(hi)-L(lo))*(W-M.l-M.r),y=v=>H-M.b-(L(v)-L(lo))/(L(hi)-L(lo))*(H-M.t-M.b);
+    const ticks=[5e5,7.5e5,1e6,1.5e6,2e6,3e6].filter(v=>v>=lo&&v<=hi);const tf=v=>v>=1e6?'$'+(v/1e6)+'M':'$'+v/1e3+'K';
+    const pts=[];for(let i=0;i<=40;i++)pts.push(lo*Math.pow(hi/lo,i/40));
+    const band='M'+pts.map(v=>x(v)+' '+y(Math.min(hi,v*1.1))).join('L')+'L'+pts.reverse().map(v=>x(v)+' '+y(Math.max(lo,v*.9))).join('L')+'Z';
+    box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Each sold home: real sale price across, the grader's estimate up, with a band for within 10 percent">
+     ${ticks.map(v=>`<line class="grid" x1="${M.l}" x2="${W-M.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${M.l-8}" y="${y(v)+4}" text-anchor="end">${tf(v)}</text><text x="${x(v)}" y="${H-M.b+18}" text-anchor="middle">${tf(v)}</text>`).join('')}
+     <path class="bd" d="${band}"/><line class="ref" x1="${x(lo)}" y1="${y(lo)}" x2="${x(hi)}" y2="${y(hi)}"/>
+     ${rows.map((r,i)=>`<circle data-i="${i}" cx="${x(r.sold_price).toFixed(1)}" cy="${y(r.estimate).toFixed(1)}" r="3.6"/>`).join('')}
+     <text x="${W-M.r}" y="${H-4}" text-anchor="end">What it really sold for</text><text x="${M.l+6}" y="${M.t+10}">Grader's estimate</text>
+    </svg><div class="tip" hidden></div>`;
+    const tip=box.querySelector('.tip'),svg=box.querySelector('svg');
+    svg.addEventListener('pointermove',e=>{const b=svg.getBoundingClientRect(),mx=e.clientX-b.left,my=e.clientY-b.top;let best=null,bd=400;
+      for(let i=0;i<rows.length;i++){const dx=x(rows[i].sold_price)-mx,dy=y(rows[i].estimate)-my,d=dx*dx+dy*dy;if(d<bd){bd=d;best=i}}
+      if(best==null){tip.hidden=true;return}const r=rows[best];
+      tip.innerHTML=`${esc(r.address)}, ${esc(r.city)}<br>Sold for <b>${mm(r.sold_price)}</b>, grader said <b>${mm(r.estimate)}</b><br>Off by ${r.error_pct>0?'+':''}${esc(r.error_pct)}%`;
+      tip.hidden=false;let tx=mx+12;if(tx+tip.offsetWidth>W)tx=mx-tip.offsetWidth-12;tip.style.left=tx+'px';tip.style.top=Math.max(0,my-tip.offsetHeight-6)+'px'});
+    svg.addEventListener('pointerleave',()=>tip.hidden=true);
+  };
+  const ro=new ResizeObserver(draw);ro.observe(box);
+  const now=D.methods.find(m=>/grader now/.test(m.method))||D.methods[D.methods.length-1],first=D.methods[0];
+  $('big').innerHTML=`<div><b>${now.median_error_pct}%</b>typical miss: half the guesses were closer than this</div><div><b>${now.within_10_pct}%</b>of guesses within 10% of the real price, out of ${n0(now.homes_priced)} sales</div>`;
+  const mx=Math.max(...D.methods.map(m=>m.median_error_pct));
+  $('mbar').innerHTML='<h3 style="margin-bottom:10px">Typical miss, before and after testing</h3>'+[[first,'Same ZIP, price per sq ft (the first plan)',''],[now,'Nearest similar sales, adjusted for size, month and busy roads (now)','now']].map(([m,t,c])=>`<div><span>${esc(t)}</span><i class="${c}" style="width:${m.median_error_pct/mx*100}%"></i><b>${m.median_error_pct}%</b></div>`).join('');
+}
+
+/* ---------- start ---------- */
+(async()=>{
+  try{
+    [D,MAP]=await Promise.all([getJSON('homes.json','homes'),getJSON('roads.json','map')]);
+  }catch(e){$('load').textContent='The data files did not load. Reload the page; if it keeps failing, the page needs republishing with homes.json and roads.json.';return}
+  R=D.listings;
+  const sc=R.filter(r=>r.score!=null),ex=sc.filter(r=>r.score>=85).length,gd=sc.filter(r=>r.score>=70).length;
+  $('facts').innerHTML=`<div><b>${R.length}</b>for sale</div><div><b>${sc.length}</b>graded</div><div><b>${gd}</b>Good or better</div><div><b>${ex}</b>Excellent</div>`;
+  const cities=[...new Set(R.map(r=>r.city))].sort((a,b)=>R.filter(r=>r.city===b).length-R.filter(r=>r.city===a).length);
+  $('city').insertAdjacentHTML('beforeend',cities.map(c=>`<option>${esc(c)}</option>`).join(''));
+  const f=store.get();for(const k of ['q','city','type','sort'])if(f[k]!=null)$(k).value=f[k];for(const k of ['graded','clean'])if(f[k]!=null)$(k).checked=f[k];
+  drawMap();drawScatter();
+  for(const id of ['q','city','type','sort','graded','clean'])$(id).addEventListener('input',()=>apply());
+  $('homes').addEventListener('click',e=>{if(e.target.closest('a'))return;const b=e.target.closest('.home>button');if(b)open(b.dataset.id)});
+  $('short').addEventListener('click',e=>{const b=e.target.closest('button');if(b)showPick(b.dataset.id)});
+  $('pick').addEventListener('click',e=>{if(e.target.closest('#back'))closePick()});
+  $('fbtn').addEventListener('click',()=>{const on=$('ctl').classList.toggle('show');$('fbtn').setAttribute('aria-expanded',on)});
+  $('more').addEventListener('click',()=>{shown+=40;apply(true)});
+  apply();const h=location.hash.slice(1);if(h&&R.some(r=>r.id===h))showPick(h);
+  addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==sel&&h!==pick&&R.some(r=>r.id===h))showPick(h)});
+})();
+}
+</script>
+</body>
+</html>

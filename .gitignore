@@ -6,3 +6,6 @@ page/preview.html
 page/*.png
 page/node_modules/
 __pycache__/
+page/v2/*.json
+page/v2/*.png
+page/v2/preview.html

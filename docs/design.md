@@ -1,0 +1,134 @@
+# Design: H (swipe, list and map)
+
+The chosen look for the house grader, finalized 18 Dec 2026. The mock is board **"H. Swipe, list and map (E + D)"**
+in the design canvas: https://claude.ai/artifact/GGKYQ7jZiYTyjhBa4AZvTh (private to the owner). The board beside it,
+**"H. Score colours"**, shows how the colours were chosen and tested.
+
+It isn't built yet. The live pages (`page/index.html`, `page/v2/`) still use the older looks.
+
+## The idea
+
+One app, three tabs, same data:
+
+| Tab | What it's for | Came from |
+|---|---|---|
+| **New for you** | Swipe through new listings one card at a time: save or skip. Quick and fun. | Concept E |
+| **All homes** | A table of every graded home to sort, filter and compare; click a row for details. | Concept D |
+| **Map** | The same homes on a map. Same frame as the list, so switching tabs only swaps the middle. | Concept A |
+
+A **Saved** count sits top right on desktop; on the phone, Saved is the fourth tab.
+
+## Layout
+
+**Desktop (mocked at 1440 × 900)**
+- Header: logo left, the three tabs as a segmented pill in the centre, "♡ Saved 3" right.
+- **All homes:**
+  - Filter row: tokens with ×, "+ Filter", sort, and "12 new today · swipe them →" on the right.
+  - The table takes the left; a detail panel (428 px) sits on the right.
+  - Table columns: score + grade word · address/city · asking · vs estimate · beds and size · free yard · save heart.
+  - Footer line: "Showing 12 of 37 graded houses in Westminster, cheapest first".
+- **Detail panel**, top to bottom:
+  - Grade-tinted art with the big score and grade word, and a save heart.
+  - Address, then a facts line: city · type · beds · baths · size · year built.
+  - A one-sentence verdict ("Asking is 17% under what 8 nearby sales say it's worth").
+  - Asking / Worth about / Offer about, as full prices.
+  - Monthly cost line: "About $5,730/mo to own: 20% down, 6% loan over 30 years, tax and insurance".
+  - Six check bars, tags, and a "Sold nearby" box with three sales.
+  - Buttons: **Open on Redfin** (violet) and Compare (outline).
+- **New for you:**
+  - "Up next" queue on the left, the card stack in the centre.
+  - Skip ✕ / info i / save ♡ buttons under the stack, with a keyboard hint (← skip · → save · ↑ details).
+  - Right column: "Your shortlist" with "Compare these 3", and under it **"Why 93?"**, the six checks with their weights and a plain reason each.
+- **Map:**
+  - Price tags with a grade dot; saved homes show as violet tags with a heart.
+  - The selected home has a ring and a tag ("93 · $968K · 17% under").
+  - "64 homes in view · show as list", and zoom buttons.
+  - A bottom bar with layers (Busy roads, Flood zones) and the grade legend.
+  - The same detail panel on the right.
+
+**Phone (mocked at 390 × 844)**
+- Bottom tab bar: New, All, Map, Saved.
+- **All homes:** rows show chip · address with "Grade · beds" under it · short price and vs-estimate chip · heart.
+- **New for you:** one card at a time with the skip, info and save buttons above the tab bar.
+- **Map:** a search bar, filter tokens and a layer toggle on top; home cards slide along the bottom.
+
+## Colours
+
+Dark indigo base. **Each colour has one job**: grade colours show the score, red means a problem, violet means an action or something you saved.
+
+| Role | Colour | Notes |
+|---|---|---|
+| Page | `#0d0a1f` | |
+| Card / panel | `#1a1533` | Raised panels also use white at 4–8% opacity |
+| Text | `#f5f3ff` | |
+| Soft text | `#c4bfe0` | 9.9:1 on card |
+| Muted text | `#8f89b3` | 5.3:1 on card; labels and secondary lines |
+| **Excellent** (85+) | `#acffbd` | Art gradient to `#01d587` |
+| **Good** (70–84) | `#41dfcf` | Art gradient to `#08a7a5` |
+| **Fair** (55–69) | `#80b1da` | Art gradient to `#4d7db4` |
+| **Weak** (40–54) | `#82868e` | Art gradient to `#50586a` |
+| **Avoid** (under 40) | `#e94646` | Map dot is a hollow red ring |
+| Problem text | `#ff958e` | Red text on cards (8.3:1). `#e94646` is only 4.5:1 there, so keep it for fills. |
+| Action / saved | `#9e71fd` | Buttons, saved hearts, saved map tags, selected rows |
+| Action, second stop | `#5471f5` | Main button is a violet → blue gradient |
+| Light violet | `#c3affe`, `#dad0fc` | Active tab icon, "new today" pill text |
+
+Rules:
+- **Grades step in both colour and lightness** (green → teal → steel blue → grey, then red), so they stay apart in colour-blind vision too.
+  - Tested: neighbouring grades at least 0.07 apart in colour space under normal, red-, green- and blue-blind vision.
+  - Avoid at least 0.09 from every grade; violet at least 0.12 from red.
+- Grade colours fill chips, bars, dots and the card art; **text on them is page-dark `#0d0a1f`** (5.0:1 on Avoid, 16.5:1 on Excellent).
+- Text stays in the text colours, never in a grade colour. The exceptions are big score numbers in the shortlist and "under estimate" figures.
+- "% under" chips are green-tinted; "% over" chips are red-tinted.
+- **Skip is neutral grey, not red.** Skipping is a choice, not a problem.
+- No orange anywhere: it read as a warning even on high scores.
+
+## Type
+
+- **Bricolage Grotesque**: big score numbers (112 px on the swipe card, 96 px in the detail panel, 84 px on the phone), addresses (28–32 px), prices.
+- **Figtree**: everything else, 14 px base.
+- **Minimum 12 px** for any text, including table headers, tab-bar labels and chip text.
+- Uppercase with letter-spacing only for small section labels (table header, "Sold nearby").
+
+## Shapes and sizes
+
+- **Corner radius:**
+  - 32 px: cards and the detail panel.
+  - 26–28 px: side panels, table and map frames.
+  - 16 px: rows and boxes.
+  - 12 px: score chips.
+  - Pills are fully round.
+- Score chip: 38 px (52 px on phone map cards).
+- **Tap areas at least 44 px** (hearts, swipe buttons). The heart icon stays 17 px inside a 44 px area. Phone filter pills are 36 px tall.
+- Swipe buttons: skip 68 px, info 48 px, save 84 px on desktop; 58 / 46 / 70 px on the phone.
+
+## Content rules
+
+- **Every score shows its grade word**: "80 Good" in the table, "Good · 2 bd" on the phone, a legend on the map. Colour alone never carries the grade.
+- **Prices:**
+  - Lists, queues, map tags and phone rows use the short form: "$968K", "$1.05M".
+  - The detail panel and the swipe card use full prices: "$968,000".
+- **Built before 1978** gets the tag "Built 1961: test for lead" (lead paint, asbestos), the same on every screen.
+- **"Free yard"** has an ⓘ tooltip: "Lot left after the house, in sq ft. 2,500+ leaves room for an ADU (a small second home) or a big garden."
+- **Too cheap to trust** (asking more than 20% under the estimate; the grader's `too_cheap` flag):
+  - The vs-estimate chip turns red with a ⚠ ("⚠ 23% under").
+  - On the card, the price line reads "⚠ 23% under: too cheap?".
+  - On the card, the reason line is replaced by a red box: "Too cheap to trust. Big discounts usually hide a catch. Ask the agent why: damage, a tenant, a bank sale?"
+- **"Why <score>?"** lists the six checks with their weight (Price 30%, Lot 20%, Age 15%, Hazards 10%, Road 10%, Resale 10%), a bar, the 0–100 value and one plain line each. Use plain words, not data-source names ("Low flood risk: flood insurance not required", not "FEMA zone X").
+- **No made-up data.** Every number in the mock comes from the grader's output. There's no 3D view because footprints aren't good enough to draw one honestly.
+
+## Accessibility (checked)
+
+- **Contrast:** all text is at least 4.5:1. The lowest pairs:
+  - Avoid red on a card: 4.5.
+  - Page-dark text on the blue end of the button gradient: 4.7.
+  - Muted text on a card: 5.3.
+- **Text size:** at least 12 px. **Tap areas:** at least 44 px.
+- **Keyboard:** swipe works with the arrow keys (shown under the stack).
+
+## Not designed yet
+
+- Empty states: no listings, no saved homes, filters that match nothing.
+- Homes with no score (fewer than 3 nearby sales). They need a "Not enough nearby sales to grade" card.
+- The Compare view, and the Saved tab on the phone.
+- A light mode (not planned; the owner prefers dark).
