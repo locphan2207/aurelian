@@ -127,6 +127,18 @@ Rules:
 - **Text size:** at least 12 px. **Tap areas:** at least 44 px.
 - **Keyboard:** swipe works with the arrow keys (shown under the stack).
 
+## Changes after review (19 Dec 2026)
+
+Reviewed with the unslop and design-taste-frontend skills; board H in the canvas was updated to match.
+
+- Main button: solid violet, no violet → blue gradient.
+- Surfaces: near-neutral greys instead of indigo; colour is kept for grades, problems and actions.
+- Icons: line icons from one set; the skip ✕ and info "i" glyphs were replaced.
+- Labels: sentence case, 13 px, no uppercase tracking.
+- Shadows: soft, with a faint light edge, instead of heavy black.
+- **Open:** the violet accent reads as a stock "AI app" purple. Options: sand/terracotta (OC stucco and tile), an off-white button with colour left to grades, or keep violet. Owner to choose.
+- Not yet updated: the "H. Score colours" board still shows the old indigo.
+
 ## Not designed yet
 
 - Empty states: no listings, no saved homes, filters that match nothing.
