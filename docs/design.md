@@ -109,10 +109,10 @@ Rules:
   - Lists, queues, map tags and phone rows use the short form: "$968K", "$1.05M".
   - The detail panel and the swipe card use full prices: "$968,000".
 - **Built before 1978** gets the tag "Built 1961: test for lead" (lead paint, asbestos), the same on every screen.
-- **"Free yard"** has an ⓘ tooltip: "Lot left after the house, in sq ft. 2,500+ leaves room for an ADU (a small second home) or a big garden."
+- **"Free yard"** has an info-icon tooltip: "Lot left after the house, in sq ft. 2,500+ leaves room for an ADU (a small second home) or a big garden."
 - **Too cheap to trust** (asking more than 20% under the estimate; the grader's `too_cheap` flag):
-  - The vs-estimate chip turns red with a ⚠ ("⚠ 23% under").
-  - On the card, the price line reads "⚠ 23% under: too cheap?".
+  - The vs-estimate chip turns red with a warning icon ("23% under").
+  - On the card, the price line reads "23% under: too cheap?" after a warning icon.
   - On the card, the reason line is replaced by a red box: "Too cheap to trust. Big discounts usually hide a catch. Ask the agent why: damage, a tenant, a bank sale?"
 - **"Why <score>?"** lists the six checks with their weight (Price 30%, Lot 20%, Age 15%, Hazards 10%, Road 10%, Resale 10%), a bar, the 0–100 value and one plain line each. Use plain words, not data-source names ("Low flood risk: flood insurance not required", not "FEMA zone X").
 - **No made-up data.** Every number in the mock comes from the grader's output. There's no 3D view because footprints aren't good enough to draw one honestly.
