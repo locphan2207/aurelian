@@ -1,0 +1,111 @@
+/* Design H tokens. Values taken from board H (project/ConceptH.dc.html in the design canvas) and docs/design.md.
+   New pages use only these variables: no raw colours, sizes or radii in page CSS. */
+:root {
+  /* Surfaces */
+  --page: #0f0f12;
+  --card: #1c1c21;
+  --map: #141418;                          /* map frame and phone map screen */
+  --map-street: #26262c;                   /* minor streets drawn on the map */
+  --map-road: #34343c;                     /* major roads on the map */
+  --raised-1: rgba(255,255,255,.04);       /* table frame */
+  --raised-2: rgba(255,255,255,.05);       /* side panels, boxes, price tiles */
+  --raised-3: rgba(255,255,255,.07);       /* segmented tabs, count pill */
+  --raised-4: rgba(255,255,255,.08);       /* filter tokens, current queue row, empty bar track */
+  --raised-5: rgba(255,255,255,.10);       /* keycaps */
+  --overlay: rgba(15,15,18,.85);           /* controls floating on the map */
+  --overlay-strong: rgba(15,15,18,.92);    /* phone tab bar */
+  --line: rgba(255,255,255,.08);           /* 1px edges and dividers */
+  --line-strong: rgba(255,255,255,.16);    /* outline buttons */
+  --line-dashed: rgba(255,255,255,.20);    /* "+ Filter" */
+
+  /* Text */
+  --text: #f4f4f5;
+  --text-soft: #c8c8ce;
+  --text-muted: #909099;
+  --text-on-fill: #0f0f12;                 /* text on grade fills, violet and white buttons */
+  --text-strong: #fff;
+
+  /* Grades: fill, and the art gradient's end colour */
+  --grade-excellent: #acffbd; --grade-excellent-deep: #01d587;
+  --grade-good: #41dfcf;      --grade-good-deep: #08a7a5;
+  --grade-fair: #80b1da;      --grade-fair-deep: #4d7db4;
+  --grade-weak: #82868e;      --grade-weak-deep: #50586a;
+  --grade-avoid: #e94646;                  /* fill only, never text */
+
+  /* Under / over estimate */
+  --under: #acffbd;  --under-bg: rgba(172,255,189,.14);
+  --problem: #ff958e; --problem-bg: rgba(233,70,70,.16);
+  --problem-box-bg: rgba(233,70,70,.14); --problem-box-line: rgba(233,70,70,.40);
+
+  /* Action and saved */
+  --action: #9e71fd;
+  --action-light: #c3affe;                 /* active phone tab, map ring */
+  --action-pale: #dad0fc;                  /* "new today" pill text */
+  --action-tint: rgba(158,113,253,.12);    /* selected row */
+  --action-edge: rgba(158,113,253,.55);    /* selected row inset edge */
+  --action-pill: rgba(158,113,253,.22);    /* "new today" pill */
+  --neutral-button: #f4f4f5;               /* white pill: active tab, "Compare these 3", tooltip */
+
+  /* Fonts */
+  --font-display: 'Bricolage Grotesque', sans-serif;  /* scores, addresses, prices, headings */
+  --font-body: 'Figtree', system-ui, sans-serif;
+  --font-url: 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Figtree:wght@400..800&display=swap';
+
+  /* Text sizes */
+  --text-xs: 12px;      /* tab-bar labels, phone chips, keycaps, map tags */
+  --text-sm: 12.5px;    /* secondary lines, chips, footer */
+  --text-label: 13px;   /* labels, table header, tokens */
+  --text-body: 14px;
+  --text-md: 15px;      /* row addresses, buttons, h4 */
+  --text-lg: 18px;      /* grade word on the swipe card */
+  --text-xl: 20px;      /* logo, price tiles */
+  --text-price-ph: 25px; --text-price: 30px;
+  --text-address-ph: 27px; --text-address-dp: 28px; --text-address: 32px;
+  --score-phone: 84px; --score-panel: 96px; --score-card: 112px;
+  --weight-medium: 500; --weight-semi: 600; --weight-bold: 700; --weight-black: 800;
+  --line-height: 1.4;
+  --tracking-display: -.03em; --tracking-score: -.05em;
+
+  /* Corner radius */
+  --radius-card: 32px;          /* swipe card, detail panel */
+  --radius-panel: 26px;         /* shortlist, "Why 93?" */
+  --radius-frame: 28px;         /* table and map frames */
+  --radius-map-card: 24px;      /* phone map cards */
+  --radius-box: 16px;           /* rows, boxes, price tiles, big chip */
+  --radius-small: 14px;         /* queue rows, tooltip, zoom buttons */
+  --radius-chip: 12px;          /* score chip */
+  --radius-logo: 10px;
+  --radius-mini: 9px;           /* queue chips, bars */
+  --radius-key: 6px;            /* keycaps */
+  --radius-pill: 99px;
+
+  /* Spacing steps */
+  --space-1: 4px; --space-2: 6px; --space-3: 8px; --space-4: 10px; --space-5: 12px;
+  --space-6: 14px; --space-7: 18px; --space-8: 20px; --space-9: 22px; --space-10: 28px;
+  --gutter: 28px;               /* desktop edge */
+  --gutter-phone: 16px;
+
+  /* Sizes */
+  --chip: 38px; --chip-big: 52px;
+  --tap: 44px;                  /* minimum tap area */
+  --icon: 20px; --icon-heart: 17px; --icon-stroke: 1.8;
+  --pill-phone: 36px;
+  --button: 50px; --button-cmp: 46px;
+  --swipe-skip: 68px; --swipe-info: 48px; --swipe-save: 84px;
+  --swipe-skip-ph: 58px; --swipe-info-ph: 46px; --swipe-save-ph: 70px;
+  --panel-width: 428px; --side-width: 290px; --queue-width: 270px;
+  --card-width: 440px; --card-height: 600px;
+  --header-height: 88px; --tabbar-height: 78px;
+
+  /* Shadows */
+  --edge: 0 0 0 1px rgba(255,255,255,.08);
+  --shadow-card: 0 0 0 1px rgba(255,255,255,.08), 0 16px 32px -20px rgba(0,0,0,.5);
+  --shadow-float: 0 12px 24px -16px rgba(0,0,0,.5);
+  --shadow-action: 0 14px 40px -10px rgba(158,113,253,.8);   /* save button (see design.md: open question) */
+  --shadow-tag: 0 14px 30px -10px rgba(158,113,253,.7);      /* selected map tag */
+
+  /* Page glow behind every screen on the board (see design.md: open question) */
+  --page-glow: radial-gradient(600px 500px at 50% 40%, rgba(158,113,253,.22), transparent 70%),
+               radial-gradient(700px 500px at 100% 100%, rgba(84,113,245,.16), transparent 70%),
+               radial-gradient(500px 400px at 0% 0%, rgba(172,255,189,.12), transparent 70%);
+}
