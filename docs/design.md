@@ -21,7 +21,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the fourth t
 ## Layout
 
 **Desktop (mocked at 1440 × 900)**
-- Header: logo left, the three tabs as a segmented pill in the centre, "♡ Saved 3" right.
+- Header: logo left, the three tabs as a segmented pill in the centre, "Saved 3" with a line heart icon right.
 - **All homes:**
   - Filter row: tokens with ×, "+ Filter", sort, and "12 new today · swipe them →" on the right.
   - The table takes the left; a detail panel (428 px) sits on the right.
@@ -37,7 +37,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the fourth t
   - Buttons: **Open on Redfin** (violet) and Compare (outline).
 - **New for you:**
   - "Up next" queue on the left, the card stack in the centre.
-  - Skip ✕ / info i / save ♡ buttons under the stack, with a keyboard hint (← skip · → save · ↑ details).
+  - Skip (x) / details (i) / save (heart) buttons, all line icons from one set, under the stack, with a keyboard hint (← skip · → save · ↑ details).
   - Right column: "Your shortlist" with "Compare these 3", and under it **"Why 93?"**, the six checks with their weights and a plain reason each.
 - **Map:**
   - Price tags with a grade dot; saved homes show as violet tags with a heart.
@@ -54,30 +54,30 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the fourth t
 
 ## Colours
 
-Dark indigo base. **Each colour has one job**: grade colours show the score, red means a problem, violet means an action or something you saved.
+Near-neutral dark grey base (changed 19 Dec 2026 from indigo: the colour belongs on grades and actions, not the background). **Each colour has one job**: grade colours show the score, red means a problem, violet means an action or something you saved.
 
 | Role | Colour | Notes |
 |---|---|---|
-| Page | `#0d0a1f` | |
-| Card / panel | `#1a1533` | Raised panels also use white at 4–8% opacity |
-| Text | `#f5f3ff` | |
-| Soft text | `#c4bfe0` | 9.9:1 on card |
-| Muted text | `#8f89b3` | 5.3:1 on card; labels and secondary lines |
+| Page | `#0f0f12` | |
+| Card / panel | `#1c1c21` | Raised panels also use white at 4–8% opacity |
+| Text | `#f4f4f5` | |
+| Soft text | `#c8c8ce` | 10.2:1 on card |
+| Muted text | `#909099` | 5.4:1 on card; labels and secondary lines |
 | **Excellent** (85+) | `#acffbd` | Art gradient to `#01d587` |
 | **Good** (70–84) | `#41dfcf` | Art gradient to `#08a7a5` |
 | **Fair** (55–69) | `#80b1da` | Art gradient to `#4d7db4` |
 | **Weak** (40–54) | `#82868e` | Art gradient to `#50586a` |
 | **Avoid** (under 40) | `#e94646` | Map dot is a hollow red ring |
 | Problem text | `#ff958e` | Red text on cards (8.3:1). `#e94646` is only 4.5:1 there, so keep it for fills. |
-| Action / saved | `#9e71fd` | Buttons, saved hearts, saved map tags, selected rows |
-| Action, second stop | `#5471f5` | Main button is a violet → blue gradient |
+| Action / saved | `#9e71fd` | Buttons (solid, no gradient), saved hearts, saved map tags, selected rows |
 | Light violet | `#c3affe`, `#dad0fc` | Active tab icon, "new today" pill text |
 
 Rules:
+- **Icons are line icons from one set** (1.8 stroke), never emoji or text symbols like ♡ ✕ ⚠ ⓘ.
 - **Grades step in both colour and lightness** (green → teal → steel blue → grey, then red), so they stay apart in colour-blind vision too.
   - Tested: neighbouring grades at least 0.07 apart in colour space under normal, red-, green- and blue-blind vision.
   - Avoid at least 0.09 from every grade; violet at least 0.12 from red.
-- Grade colours fill chips, bars, dots and the card art; **text on them is page-dark `#0d0a1f`** (5.0:1 on Avoid, 16.5:1 on Excellent).
+- Grade colours fill chips, bars, dots and the card art; **text on them is page-dark `#0f0f12`** (5.0:1 on Avoid, 16.5:1 on Excellent).
 - Text stays in the text colours, never in a grade colour. The exceptions are big score numbers in the shortlist and "under estimate" figures.
 - "% under" chips are green-tinted; "% over" chips are red-tinted.
 - **Skip is neutral grey, not red.** Skipping is a choice, not a problem.
@@ -120,9 +120,9 @@ Rules:
 ## Accessibility (checked)
 
 - **Contrast:** all text is at least 4.5:1. The lowest pairs:
-  - Avoid red on a card: 4.5.
-  - Page-dark text on the blue end of the button gradient: 4.7.
-  - Muted text on a card: 5.3.
+  - Avoid red on a card: 4.4 (a fill only, never text).
+  - Page-dark text on the violet button: 5.7.
+  - Muted text on a card: 5.4.
 - **Text size:** at least 12 px. **Tap areas:** at least 44 px.
 - **Keyboard:** swipe works with the arrow keys (shown under the stack).
 
