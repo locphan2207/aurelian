@@ -197,9 +197,8 @@ skill alone needs no republish.
 
 When this skill is run in Antigravity instead of Claude Code, the rules above still apply, with these tool differences:
 
-- **Rules file:** `GEMINI.md` points to `AGENTS.md`, which holds the same rules `CLAUDE.md` imports.
 - **Skill discovery:** Antigravity looks for custom skills in `.agents/skills/`, not `.claude/skills/`. Mention `.claude/skills/team-lead/SKILL.md` by name or symlink it into `.agents/skills/` to trigger it.
-- **Delegating work:** There is no `create_session`, `get_session`, or `send_later` tool. Use `invoke_subagent` (with `send_message` to follow up) for parallel background tasks, or do small docs-only changes directly on a new branch. Subagents share the workspace (`inherit` mode), so keep parallel tasks on non-overlapping files and separate branches.
+- **Delegating work:** Instead of `create_session`, use `invoke_subagent` (and `send_message` for follow-ups). Each subagent runs in its own separate background conversation, but they share the same workspace folder (`inherit` mode), so parallel tasks must stick to non-overlapping files and separate branches. There is no `get_session` or `send_later`.
 - **Archiving & safety net:** Subagents don't need archiving, and there is no scheduled `send_later` reminder—subagents automatically notify the parent when they finish.
 - **Model selection:** Always keep subagents on `inherit` unless the owner asks for a different tier. Don't write model names into the repo, commits, or PRs.
 - **PRs & commits:** Open PRs with the `gh` CLI (already authenticated), and still author commits as `Loc Phan <locphan2207@gmail.com>` with no attribution lines.
