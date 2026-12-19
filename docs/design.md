@@ -4,6 +4,8 @@ The chosen look for the house grader, finalized 18 Dec 2026. The mock is board *
 in the design canvas: https://claude.ai/artifact/GGKYQ7jZiYTyjhBa4AZvTh (private to the owner). The board beside it,
 **"H. Score colours"**, shows how the colours were chosen and tested.
 
+**New pages use only the variables in `page/h/tokens.css`** (no raw colours, sizes or radii). The reference copy of the board is `page/h/mock/ConceptH.html`; check a built page against it with `node page/h/compare.js <page>` (screenshots land in `out/compare/`).
+
 It isn't built yet. The live pages (`page/index.html`, `page/v2/`) still use the older looks.
 
 ## The idea

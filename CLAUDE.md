@@ -129,6 +129,10 @@ Results on 13 Dec 2026: 371 listings, 187 scored (17 Excellent, 85 Good). Top: 1
   published beside the page with publish_files. Not yet replacing the dashboard above.
 - Design canvas (18 Dec 2026): https://claude.ai/artifact/GGKYQ7jZiYTyjhBa4AZvTh. The chosen look is board **H**
   (swipe, list and map); it's written up in `docs/design.md` (revised 19 Dec 2026: solid violet, neutral greys, line icons; accent colour still open). Build new pages to that doc. Not built yet.
+  Guard rails in `page/h/`: `tokens.css` (every colour, font, size, radius, shadow and spacing step, named by role;
+  new pages use only these), `mock/ConceptH.html` (the board as a standalone reference, all listing details made up;
+  `?screen=list|swipe|map`), and `compare.js` (`node page/h/compare.js <page> [screen]` puts the page and the
+  reference side by side at 1440×900 and 390×844 in `out/compare/`).
 - Buyer's guide: https://claude.ai/artifact/QRfUx1LDhB8hMnWkCUiDeq
 - Grader spec (first version, not updated with test results): https://claude.ai/artifact/STiEtoutDcS3yRKFEKcybP
 - ZIP area backtest (superseded): https://claude.ai/artifact/8PCoSHU3qkBy22MnjdCcHu
