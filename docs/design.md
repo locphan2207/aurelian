@@ -21,7 +21,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the fourth t
 ## Layout
 
 **Desktop (mocked at 1440 × 900)**
-- Header: logo left, the three tabs as a segmented pill in the centre, "♡ Saved 3" right.
+- Header: logo left, the three tabs as a segmented pill in the centre, "Saved 3" with a line heart icon right.
 - **All homes:**
   - Filter row: tokens with ×, "+ Filter", sort, and "12 new today · swipe them →" on the right.
   - The table takes the left; a detail panel (428 px) sits on the right.
@@ -37,7 +37,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the fourth t
   - Buttons: **Open on Redfin** (violet) and Compare (outline).
 - **New for you:**
   - "Up next" queue on the left, the card stack in the centre.
-  - Skip ✕ / info i / save ♡ buttons under the stack, with a keyboard hint (← skip · → save · ↑ details).
+  - Skip (x) / details (i) / save (heart) buttons, all line icons from one set, under the stack, with a keyboard hint (← skip · → save · ↑ details).
   - Right column: "Your shortlist" with "Compare these 3", and under it **"Why 93?"**, the six checks with their weights and a plain reason each.
 - **Map:**
   - Price tags with a grade dot; saved homes show as violet tags with a heart.
@@ -54,30 +54,30 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the fourth t
 
 ## Colours
 
-Dark indigo base. **Each colour has one job**: grade colours show the score, red means a problem, violet means an action or something you saved.
+Near-neutral dark grey base (changed 19 Dec 2026 from indigo: the colour belongs on grades and actions, not the background). **Each colour has one job**: grade colours show the score, red means a problem, violet means an action or something you saved.
 
 | Role | Colour | Notes |
 |---|---|---|
-| Page | `#0d0a1f` | |
-| Card / panel | `#1a1533` | Raised panels also use white at 4–8% opacity |
-| Text | `#f5f3ff` | |
-| Soft text | `#c4bfe0` | 9.9:1 on card |
-| Muted text | `#8f89b3` | 5.3:1 on card; labels and secondary lines |
+| Page | `#0f0f12` | |
+| Card / panel | `#1c1c21` | Raised panels also use white at 4–8% opacity |
+| Text | `#f4f4f5` | |
+| Soft text | `#c8c8ce` | 10.2:1 on card |
+| Muted text | `#909099` | 5.4:1 on card; labels and secondary lines |
 | **Excellent** (85+) | `#acffbd` | Art gradient to `#01d587` |
 | **Good** (70–84) | `#41dfcf` | Art gradient to `#08a7a5` |
 | **Fair** (55–69) | `#80b1da` | Art gradient to `#4d7db4` |
 | **Weak** (40–54) | `#82868e` | Art gradient to `#50586a` |
 | **Avoid** (under 40) | `#e94646` | Map dot is a hollow red ring |
 | Problem text | `#ff958e` | Red text on cards (8.3:1). `#e94646` is only 4.5:1 there, so keep it for fills. |
-| Action / saved | `#9e71fd` | Buttons, saved hearts, saved map tags, selected rows |
-| Action, second stop | `#5471f5` | Main button is a violet → blue gradient |
+| Action / saved | `#9e71fd` | Buttons (solid, no gradient), saved hearts, saved map tags, selected rows |
 | Light violet | `#c3affe`, `#dad0fc` | Active tab icon, "new today" pill text |
 
 Rules:
+- **Icons are line icons from one set** (1.8 stroke), never emoji or text symbols like ♡ ✕ ⚠ ⓘ.
 - **Grades step in both colour and lightness** (green → teal → steel blue → grey, then red), so they stay apart in colour-blind vision too.
   - Tested: neighbouring grades at least 0.07 apart in colour space under normal, red-, green- and blue-blind vision.
   - Avoid at least 0.09 from every grade; violet at least 0.12 from red.
-- Grade colours fill chips, bars, dots and the card art; **text on them is page-dark `#0d0a1f`** (5.0:1 on Avoid, 16.5:1 on Excellent).
+- Grade colours fill chips, bars, dots and the card art; **text on them is page-dark `#0f0f12`** (5.0:1 on Avoid, 16.5:1 on Excellent).
 - Text stays in the text colours, never in a grade colour. The exceptions are big score numbers in the shortlist and "under estimate" figures.
 - "% under" chips are green-tinted; "% over" chips are red-tinted.
 - **Skip is neutral grey, not red.** Skipping is a choice, not a problem.
@@ -87,8 +87,9 @@ Rules:
 
 - **Bricolage Grotesque**: big score numbers (112 px on the swipe card, 96 px in the detail panel, 84 px on the phone), addresses (28–32 px), prices.
 - **Figtree**: everything else, 14 px base.
-- **Minimum 12 px** for any text, including table headers, tab-bar labels and chip text.
-- Uppercase with letter-spacing only for small section labels (table header, "Sold nearby").
+- **Minimum 12 px** for any text (tab-bar labels, chips, keycaps); labels and secondary lines 13 px.
+- Depth from lighter surfaces and a 1 px white-8% edge; shadows soft (black 50% at most).
+- No uppercase labels: table header and "Sold nearby" are sentence case, 13 px, muted.
 
 ## Shapes and sizes
 
@@ -109,10 +110,10 @@ Rules:
   - Lists, queues, map tags and phone rows use the short form: "$968K", "$1.05M".
   - The detail panel and the swipe card use full prices: "$968,000".
 - **Built before 1978** gets the tag "Built 1961: test for lead" (lead paint, asbestos), the same on every screen.
-- **"Free yard"** has an ⓘ tooltip: "Lot left after the house, in sq ft. 2,500+ leaves room for an ADU (a small second home) or a big garden."
+- **"Free yard"** has an info-icon tooltip: "Lot left after the house, in sq ft. 2,500+ leaves room for an ADU (a small second home) or a big garden."
 - **Too cheap to trust** (asking more than 20% under the estimate; the grader's `too_cheap` flag):
-  - The vs-estimate chip turns red with a ⚠ ("⚠ 23% under").
-  - On the card, the price line reads "⚠ 23% under: too cheap?".
+  - The vs-estimate chip turns red with a warning icon ("23% under").
+  - On the card, the price line reads "23% under: too cheap?" after a warning icon.
   - On the card, the reason line is replaced by a red box: "Too cheap to trust. Big discounts usually hide a catch. Ask the agent why: damage, a tenant, a bank sale?"
 - **"Why <score>?"** lists the six checks with their weight (Price 30%, Lot 20%, Age 15%, Hazards 10%, Road 10%, Resale 10%), a bar, the 0–100 value and one plain line each. Use plain words, not data-source names ("Low flood risk: flood insurance not required", not "FEMA zone X").
 - **No made-up data.** Every number in the mock comes from the grader's output. There's no 3D view because footprints aren't good enough to draw one honestly.
@@ -120,11 +121,23 @@ Rules:
 ## Accessibility (checked)
 
 - **Contrast:** all text is at least 4.5:1. The lowest pairs:
-  - Avoid red on a card: 4.5.
-  - Page-dark text on the blue end of the button gradient: 4.7.
-  - Muted text on a card: 5.3.
+  - Avoid red on a card: 4.4 (a fill only, never text).
+  - Page-dark text on the violet button: 5.7.
+  - Muted text on a card: 5.4.
 - **Text size:** at least 12 px. **Tap areas:** at least 44 px.
 - **Keyboard:** swipe works with the arrow keys (shown under the stack).
+
+## Changes after review (19 Dec 2026)
+
+Reviewed with the unslop and design-taste-frontend skills; board H in the canvas was updated to match.
+
+- Main button: solid violet, no violet → blue gradient.
+- Surfaces: near-neutral greys instead of indigo; colour is kept for grades, problems and actions.
+- Icons: line icons from one set; the skip ✕ and info "i" glyphs were replaced.
+- Labels: sentence case, 13 px, no uppercase tracking.
+- Shadows: soft, with a faint light edge, instead of heavy black.
+- **Open:** the violet accent reads as a stock "AI app" purple. Options: sand/terracotta (OC stucco and tile), an off-white button with colour left to grades, or keep violet. Owner to choose.
+- Not yet updated: the "H. Score colours" board still shows the old indigo.
 
 ## Not designed yet
 
