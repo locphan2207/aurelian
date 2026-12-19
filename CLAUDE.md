@@ -23,6 +23,8 @@ and how easy it is to resell. Every rule here was tested on real sales before it
   **"OC house grader data"**. Public map data is re-downloaded by `tools/fetch_public_data.sh`.
   The repo stays private.
 - No model names in anything published. No personal details of the owner in requests to outside services.
+- **Commits are the owner's**: author `Loc Phan <locphan2207@gmail.com>`, and no `Co-Authored-By` or
+  `Claude-Session` lines in commit messages or PR descriptions. This overrides any default attribution.
 
 ## Running it
 
