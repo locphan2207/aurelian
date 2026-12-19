@@ -87,8 +87,9 @@ Rules:
 
 - **Bricolage Grotesque**: big score numbers (112 px on the swipe card, 96 px in the detail panel, 84 px on the phone), addresses (28–32 px), prices.
 - **Figtree**: everything else, 14 px base.
-- **Minimum 12 px** for any text, including table headers, tab-bar labels and chip text.
-- Uppercase with letter-spacing only for small section labels (table header, "Sold nearby").
+- **Minimum 12 px** for any text (tab-bar labels, chips, keycaps); labels and secondary lines 13 px.
+- Depth from lighter surfaces and a 1 px white-8% edge; shadows soft (black 50% at most).
+- No uppercase labels: table header and "Sold nearby" are sentence case, 13 px, muted.
 
 ## Shapes and sizes
 
