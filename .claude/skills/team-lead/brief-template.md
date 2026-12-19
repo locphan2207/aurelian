@@ -44,7 +44,9 @@ Map tools or other code: run ./tools/run_all.sh once; report homes scored and la
 Docs only: no run.
 
 ## Git and PR
-Commits end with the `Claude-Session:` line only: no Co-Authored-By line, no model names.
+Commits are authored as `Loc Phan <locphan2207@gmail.com>`: no Co-Authored-By line, no
+`Claude-Session:` line, no model names, in commit messages and PR descriptions. Run git with
+`GIT_AUTHOR_NAME="Loc Phan" GIT_COMMITTER_NAME="Loc Phan"`; the environment sets them to `locphan2207`.
 Push the branch after the first working commit and at each milestone. Merge commits, never
 rebase; merge origin/main into your branch before opening the PR. Open the PR against main;
 its description says what changed, why, and the before/after numbers, in plain words.

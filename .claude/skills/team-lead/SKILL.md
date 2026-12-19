@@ -136,8 +136,10 @@ everything:
     and 400 px on a private Artifact page (no one can open a path in a dev container);
   - map tools or other code: one `run_all.sh` on the branch, and the counts;
   - docs only: no data and no run.
-- **Git:** the branch and its base. Commits end with the `Claude-Session:` line only: no
-  Co-Authored-By (it names a model, and CLAUDE.md forbids model names in anything published).
+- **Git:** the branch and its base. Commits are authored as `Loc Phan <locphan2207@gmail.com>`,
+  with no Co-Authored-By or `Claude-Session:` line and no model names, in commit messages and
+  PR descriptions (CLAUDE.md). Set `GIT_AUTHOR_NAME` and `GIT_COMMITTER_NAME` to `Loc Phan`
+  when committing, since the environment sets them to `locphan2207`.
   Push the branch after the first working commit and at each milestone: sessions hit usage
   limits mid-task, and unpushed work exists only in their container.
 - **Parallel sessions:** name the files the others own; merge `origin/main` before the PR.
