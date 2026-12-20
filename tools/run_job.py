@@ -7,6 +7,8 @@ Environment variables:
   RENTCAST_API_KEY   RentCast API key (injected via Secret Manager)
   CENSUS_API_KEY     Optional US Census API key
   REFRESH_MAPS       Set 'true' to force re-downloading public GIS maps (default: refresh if >30d old)
+  FETCH_MODE         RentCast mode: all | active | sold (default: all)
+  TARGET_CITIES      Optional comma/semicolon-separated subset of market cities to query
   BACKFILL_SOLD      Set 'true' to fetch 365 days of sold comps instead of 14 days
   TARGET_ADDRESS     Optional single address for 1-call ad-hoc refresh
   MAX_RENTCAST_CALLS Hard cap on RentCast API calls per run (default: 8)
@@ -121,8 +123,9 @@ def download_redfin_from_gcs(bucket, market_id):
 
 def hydrate_sold_history_from_firestore(db, market_id):
     """Restore rolling 400-day sold comps from Firestore into data/rentcast/sold_history.csv."""
+    from google.cloud.firestore_v1.base_query import FieldFilter
     cutoff = (date.today() - timedelta(days=400)).isoformat()
-    docs = db.collection('sold_comps').where('market_id', '==', market_id).stream()
+    docs = db.collection('sold_comps').where(filter=FieldFilter('market_id', '==', market_id)).stream()
     rows = []
     for d in docs:
         x = d.to_dict()
@@ -141,18 +144,18 @@ def hydrate_sold_history_from_firestore(db, market_id):
             'CITY': x.get('city', ''),
             'STATE OR PROVINCE': x.get('state', 'CA'),
             'ZIP OR POSTAL CODE': x.get('zip', ''),
-            'PRICE': x.get('sold_price', ''),
-            'BEDS': x.get('beds', ''),
-            'BATHS': x.get('baths', ''),
-            'SQUARE FEET': x.get('sqft', ''),
-            'LOT SIZE': x.get('lot', ''),
-            'YEAR BUILT': x.get('built', ''),
+            'PRICE': '' if x.get('sold_price') is None else x.get('sold_price'),
+            'BEDS': '' if x.get('beds') is None else x.get('beds'),
+            'BATHS': '' if x.get('baths') is None else x.get('baths'),
+            'SQUARE FEET': '' if x.get('sqft') is None else x.get('sqft'),
+            'LOT SIZE': '' if x.get('lot') is None else x.get('lot'),
+            'YEAR BUILT': '' if x.get('built') is None else x.get('built'),
             'DAYS ON MARKET': '',
-            'HOA/MONTH': x.get('hoa', ''),
+            'HOA/MONTH': '' if x.get('hoa') is None else x.get('hoa'),
             'STATUS': 'Sold',
             URLCOL: x.get('url', ''),
-            'LATITUDE': x.get('lat', ''),
-            'LONGITUDE': x.get('lon', ''),
+            'LATITUDE': '' if x.get('lat') is None else x.get('lat'),
+            'LONGITUDE': '' if x.get('lon') is None else x.get('lon'),
         })
     if rows:
         out_path = os.path.join(HERE, 'data', 'rentcast', 'sold_history.csv')
@@ -165,6 +168,51 @@ def hydrate_sold_history_from_firestore(db, market_id):
     return len(rows)
 
 
+def hydrate_active_listings_from_firestore(db, market_id):
+    """Restore currently active listings from Firestore into data/rentcast/active.csv.
+
+    Used on sold-only backfills or partial-city/single-address runs so grader.py re-grades
+    all active listings without spending RentCast calls to re-fetch them.
+    """
+    from google.cloud.firestore_v1.base_query import FieldFilter
+    docs = db.collection('listings').where(filter=FieldFilter('market_id', '==', market_id)).stream()
+    rows = []
+    for d in docs:
+        x = d.to_dict()
+        if not x.get('active'):
+            continue
+        rows.append({
+            'SALE TYPE': 'MLS Listing',
+            'SOLD DATE': '',
+            'PROPERTY TYPE': 'Single Family Residential' if x.get('type') == 'House' else 'Townhouse',
+            'ADDRESS': x.get('address', ''),
+            'CITY': x.get('city', ''),
+            'STATE OR PROVINCE': x.get('state', 'CA'),
+            'ZIP OR POSTAL CODE': x.get('zip') or '',
+            'PRICE': '' if x.get('asking') is None else x.get('asking'),
+            'BEDS': '' if x.get('beds') is None else x.get('beds'),
+            'BATHS': '' if x.get('baths') is None else x.get('baths'),
+            'SQUARE FEET': '' if x.get('sqft') is None else x.get('sqft'),
+            'LOT SIZE': '' if x.get('lot') is None else x.get('lot'),
+            'YEAR BUILT': '' if x.get('built') is None else x.get('built'),
+            'DAYS ON MARKET': '' if x.get('days_listed') is None else x.get('days_listed'),
+            'HOA/MONTH': '' if x.get('hoa') is None else x.get('hoa'),
+            'STATUS': 'Active',
+            URLCOL: x.get('url') or '',
+            'LATITUDE': '' if x.get('lat') is None else x.get('lat'),
+            'LONGITUDE': '' if x.get('lon') is None else x.get('lon'),
+        })
+    if rows:
+        out_path = os.path.join(HERE, 'data', 'rentcast', 'active.csv')
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        with open(out_path, 'w', newline='') as f:
+            w = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+            w.writeheader()
+            w.writerows(rows)
+        print(f'run_job: hydrated {len(rows)} active listings from Firestore.', file=sys.stderr)
+    return len(rows)
+
+
 def commit_batches(db, ops):
     """Commit Firestore write operations in chunks of 400 (under 500-op batch limit)."""
     for i in range(0, len(ops), 400):
@@ -174,7 +222,8 @@ def commit_batches(db, ops):
         batch.commit()
 
 
-def sync_to_firestore(db, market_id, market, run_meta, is_single_address=False):
+def sync_to_firestore(db, market_id, market, run_meta, mark_missing_inactive=True, fetched_active=True):
+    from google.cloud.firestore_v1.base_query import FieldFilter
     now_iso = datetime.now(timezone.utc).isoformat()
     today_iso = date.today().isoformat()
     listings_data = json.load(open(os.path.join(HERE, 'out', 'listings.json')))['rows']
@@ -182,7 +231,7 @@ def sync_to_firestore(db, market_id, market, run_meta, is_single_address=False):
 
     # Existing listings for price-drop & new-listing detection
     existing = {}
-    for d in db.collection('listings').where('market_id', '==', market_id).stream():
+    for d in db.collection('listings').where(filter=FieldFilter('market_id', '==', market_id)).stream():
         existing[d.id] = d.to_dict()
 
     ops = []
@@ -208,6 +257,7 @@ def sync_to_firestore(db, market_id, market, run_meta, is_single_address=False):
         if row.get('type') == 'House' and row.get('lot') and row.get('sqft'):
             free_yard = round(row['lot'] - 0.75 * row['sqft'])
 
+        last_seen_at = now_iso if (fetched_active or not prev) else prev.get('last_seen_at', now_iso)
         listing_doc = {
             'market_id': market_id,
             'address': row['address'],
@@ -229,7 +279,7 @@ def sync_to_firestore(db, market_id, market, run_meta, is_single_address=False):
             'source': row.get('source', 'rentcast'),
             'active': True,
             'first_seen_at': prev.get('first_seen_at', now_iso) if prev else now_iso,
-            'last_seen_at': now_iso,
+            'last_seen_at': last_seen_at,
             'price_history': price_history,
         }
         grade_doc = dict(row)
@@ -245,8 +295,8 @@ def sync_to_firestore(db, market_id, market, run_meta, is_single_address=False):
         ops.append((db.collection('listings').document(lid), listing_doc, True))
         ops.append((db.collection('grades').document(lid), grade_doc, False))
 
-    # Mark disappeared listings inactive on full market refresh
-    if not is_single_address:
+    # Mark disappeared listings inactive only on a full-market active refresh
+    if mark_missing_inactive:
         for lid, prev in existing.items():
             if prev.get('active') and lid not in seen_ids:
                 ops.append((db.collection('listings').document(lid), {'active': False, 'removed_at': now_iso}, True))
@@ -293,13 +343,19 @@ def sync_to_firestore(db, market_id, market, run_meta, is_single_address=False):
         s['total'] += 1
         if row.get('score') is not None:
             s['scored'] += 1
-    v2 = next((m for m in methods_data if 'road' in str(m.get('method', '')).lower()), methods_data[-1] if methods_data else {})
+    v2 = next(
+        (m for m in methods_data if 'grader now' in str(m.get('method', '')).lower()
+         or 'road' in str(m.get('method', '')).lower()),
+        methods_data[-1] if methods_data else {},
+    )
     run_id = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + f'_{market_id}'
     summary = {
         'market_id': market_id,
         'started_at': run_meta['started_at'],
         'finished_at': now_iso,
         'trigger': run_meta['trigger'],
+        'fetch_mode': run_meta.get('fetch_mode'),
+        'target_cities': run_meta.get('target_cities'),
         'status': 'ok',
         'rentcast_calls_used': run_meta.get('calls_used', 0),
         'active_count': len(listings_data),
@@ -307,8 +363,8 @@ def sync_to_firestore(db, market_id, market, run_meta, is_single_address=False):
         'new_listings_count': new_count,
         'price_drops_count': drop_count,
         'counts_by_city': by_city,
-        'backtest_median_miss_pct': v2.get('median_err_pct'),
-        'backtest_within_10_pct': v2.get('within_10pct'),
+        'backtest_median_miss_pct': v2.get('median_error_pct', v2.get('median_err_pct')),
+        'backtest_within_10_pct': v2.get('within_10_pct', v2.get('within_10pct')),
     }
     db.collection('runs').document(run_id).set(summary)
     print('run_job: Firestore sync complete:', json.dumps(summary), file=sys.stderr)
@@ -331,9 +387,14 @@ def upload_exports_to_gcs(bucket, market_id):
 
 
 def main():
+    default_mode = (os.environ.get('FETCH_MODE') or 'all').strip().lower() or 'all'
     p = argparse.ArgumentParser(description='Aurelian Cloud Run Job entrypoint')
     p.add_argument('--local', action='store_true', help='Skip Firestore/GCS sync (local test run)')
     p.add_argument('--skip-rentcast', action='store_true', help='Skip RentCast pull (grade existing CSVs only)')
+    p.add_argument('--mode', choices=('active', 'sold', 'all'), default=default_mode,
+                   help='RentCast fetch mode (default: FETCH_MODE env or all)')
+    p.add_argument('--cities', default=os.environ.get('TARGET_CITIES', '').strip() or None,
+                   help='Optional comma/semicolon-separated subset of market cities to query')
     args = p.parse_args()
 
     local_only = args.local or os.environ.get('LOCAL_ONLY', '').lower() == 'true'
@@ -343,9 +404,28 @@ def main():
     force_maps = os.environ.get('REFRESH_MAPS', '').lower() == 'true'
     backfill_sold = os.environ.get('BACKFILL_SOLD', '').lower() == 'true'
     target_address = os.environ.get('TARGET_ADDRESS', '').strip() or None
+    target_cities = (args.cities or '').strip() or None
+    fetch_mode = args.mode
     trigger = os.environ.get('TRIGGER') or ('adhoc_address' if target_address else 'manual')
 
-    run_meta = {'started_at': datetime.now(timezone.utc).isoformat(), 'trigger': trigger, 'calls_used': 0}
+    is_full_active_refresh = (
+        not args.skip_rentcast
+        and not target_address
+        and fetch_mode in ('active', 'all')
+        and not target_cities
+    )
+    fetched_active = (
+        not args.skip_rentcast
+        and (bool(target_address) or fetch_mode in ('active', 'all'))
+    )
+
+    run_meta = {
+        'started_at': datetime.now(timezone.utc).isoformat(),
+        'trigger': trigger,
+        'fetch_mode': 'skip' if args.skip_rentcast else ('address' if target_address else fetch_mode),
+        'target_cities': [c.strip() for c in re.split(r'[,;]+', target_cities) if c.strip()] if target_cities else None,
+        'calls_used': 0,
+    }
 
     db = bucket = None
     need_maps = force_maps or not os.path.exists(os.path.join(HERE, 'geo', 'segments.parquet'))
@@ -358,6 +438,8 @@ def main():
         need_maps = sync_geo_from_gcs(bucket, market_id, force_maps)
         download_redfin_from_gcs(bucket, market_id)
         hydrated_sold = hydrate_sold_history_from_firestore(db, market_id)
+        if not is_full_active_refresh:
+            hydrate_active_listings_from_firestore(db, market_id)
 
     env = os.environ.copy()
     env['AREA_BOX'] = ','.join(str(x) for x in market['bbox'])
@@ -372,7 +454,9 @@ def main():
             cmd += ['--address', target_address]
         else:
             sold_days = 365 if (backfill_sold or hydrated_sold == 0) else int(os.environ.get('SOLD_DAYS', '14'))
-            cmd += ['--mode', 'all', '--sold-days', str(sold_days)]
+            cmd += ['--mode', fetch_mode, '--sold-days', str(sold_days)]
+            if target_cities:
+                cmd += ['--cities', target_cities]
         run_cmd(cmd, env=env)
         meta_path = os.path.join(HERE, 'data', 'rentcast', 'meta.json')
         if os.path.exists(meta_path):
@@ -382,7 +466,11 @@ def main():
     run_cmd(['python3', 'page/v2/build.py'], env=env)
 
     if not local_only:
-        sync_to_firestore(db, market_id, market, run_meta, is_single_address=bool(target_address))
+        sync_to_firestore(
+            db, market_id, market, run_meta,
+            mark_missing_inactive=is_full_active_refresh,
+            fetched_active=fetched_active,
+        )
         upload_exports_to_gcs(bucket, market_id)
 
 
