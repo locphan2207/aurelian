@@ -243,35 +243,29 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
             </p>
           )}
 
-          <section className="detail-checks" aria-label="Score checks">
-            <div className="detail-section-head">
-              <span>{isUnscored ? 'Available checks' : `Why ${listing.score}?`}</span>
-              <span>Score</span>
-            </div>
-            <ul className="detail-checks-list">
+          <section className="detail-checks" aria-label={isUnscored ? 'Available checks' : `Why ${listing.score}?`}>
+            <ul className="detail-checks-grid">
               {checks.map((check) => {
                 const fillWidth = check.score != null ? Math.max(0, Math.min(100, check.score)) : 0;
                 return (
-                  <li key={check.key} className="detail-check-row">
-                    <div className="detail-check-top">
-                      <span className="detail-check-name">
-                        {check.label}
-                        <em>{check.weight}</em>
-                      </span>
-                      <span className="detail-check-track" aria-hidden="true">
-                        <span
-                          className="detail-check-fill"
-                          style={{
-                            width: `${fillWidth}%`,
-                            backgroundColor: gradeColorVar(check.score),
-                          }}
-                        />
-                      </span>
-                      <strong className="detail-check-score">
-                        {check.score != null ? check.score : '—'}
-                      </strong>
-                    </div>
-                    <p className="detail-check-reason">{check.reason}</p>
+                  <li
+                    key={check.key}
+                    className="detail-check-cell"
+                    title={`${check.label} (${check.weight}): ${check.reason}`}
+                  >
+                    <span className="detail-check-name">{check.label}</span>
+                    <span className="detail-check-track" aria-hidden="true">
+                      <span
+                        className="detail-check-fill"
+                        style={{
+                          width: `${fillWidth}%`,
+                          backgroundColor: gradeColorVar(check.score),
+                        }}
+                      />
+                    </span>
+                    <strong className="detail-check-score">
+                      {check.score != null ? check.score : '—'}
+                    </strong>
                   </li>
                 );
               })}

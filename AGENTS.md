@@ -119,18 +119,20 @@ Results on 13 Dec 2026: 371 listings, 187 scored (17 Excellent, 85 Good). Top: 1
   FEMA NFHL layer 28; NCES `EDGE_GEOCODE_PUBLICSCH_2223/MapServer/0` (public schools); Census `TIGERweb/Tracts_Blocks/MapServer/0`.
 - Automated data pipeline (updated 20 Dec 2026): config-driven markets in `config/markets.json` (starting with `oc-west`), RentCast free API fetcher in `tools/fetch_rentcast.py` (50 calls/mo cap; queries per city with `propertyType=Single Family|Townhouse`, supports `--mode`/`FETCH_MODE` and `--cities`/`TARGET_CITIES`, Zillow links, Redfin-compatible CSVs), Cloud Run Job entrypoint `tools/run_job.py` + `Dockerfile` (hydrates active listings from Firestore on sold-only/partial runs).
 - Google Cloud project: `aurelian-house-grader` (display name `aurelian`, region `us-west1`, Firestore Native DB `(default)` + GCS bucket `gs://aurelian-house-grader-data`).
-- Firebase (20 Dec 2026): Web App config in `firebase-applet-config.json` (targeting `(default)` Firestore Native DB), Google Sign-In enabled in Firebase Auth (`localhost` authorized; add Cloud Run URL on deploy), and `firestore.rules` deployed (`grades`/`listings`/`runs` public read-only, `sold_comps` backend-only, `users/{uid}/saved` & `users/{uid}/skipped` owner-only with schema validation).
+- Firebase (20 Dec 2026): Web App config in `firebase-applet-config.json` (targeting `(default)` Firestore Native DB), Google Sign-In enabled in Firebase Auth (`localhost`, `aurelian-web-554618221749.us-west1.run.app`, and `aurelian-web-7k4kqlaiiq-uw.a.run.app` authorized), and `firestore.rules` deployed (`grades`/`listings`/`runs` public read-only, `sold_comps` backend-only, `users/{uid}/saved` & `users/{uid}/skipped` owner-only with schema validation).
+- Web app (`aurelian-web`, deployed 20 Dec 2026): Design H React + Vite + TypeScript frontend in `web/`, served by `web/server.mjs` (Node 22 ESM, `Dockerfile.web` + `cloudbuild.web.yaml`, keeping root `Dockerfile` untouched for `aurelian-refresh`) on Cloud Run `us-west1` (`min-instances=0`, `max-instances=2`, service account `aurelian-job@aurelian-house-grader.iam.gserviceaccount.com`). Live URL: https://aurelian-web-554618221749.us-west1.run.app. Endpoints: `/api/health` (and `/healthz`), `/api/map/roads.json` (cached GCS Overture roads), `/api/map/flood.json` (cached simplified FEMA flood + tsunami GeoJSON), and Firebase-Auth-protected `POST /api/refresh` (allowlisted emails only; triggers `aurelian-refresh` on demand or for a single `TARGET_ADDRESS`).
 - GitHub's integration here can't create repositories; the owner creates them.
 
 ## Published pages (claude.ai, private to the owner)
 
+- Live web app (Design H, Cloud Run): https://aurelian-web-554618221749.us-west1.run.app — built in `web/` from `docs/design.md` and `page/h/tokens.css`, reading live Firestore grades and GCS map layers.
 - House grader (the results): https://claude.ai/artifact/MvTCRyEG7SB3Mvhk65EL53 — a dashboard artifact; its
   datasets are JSON files uploaded as assets (`listings`, `sold_test`, `methods`); the page source is `page/index.html`.
 - House grader, redesign (17 Dec 2026, map-first, plain page): https://claude.ai/artifact/KGWzs3DaGgcuzU389ztfGG —
   source `page/v2/index.html`; `python3 page/v2/build.py` (after `run_all.sh`) writes its `homes.json` and `roads.json`,
   published beside the page with publish_files. Not yet replacing the dashboard above.
 - Design canvas (18 Dec 2026): https://claude.ai/artifact/GGKYQ7jZiYTyjhBa4AZvTh. The chosen look is board **H**
-  (swipe, list and map); it's written up in `docs/design.md` (revised 19 Dec 2026: solid violet, neutral greys, line icons; accent colour still open). Build new pages to that doc. Not built yet.
+  (swipe, list and map); it's written up in `docs/design.md` (revised 19 Dec 2026: solid violet, neutral greys, line icons; accent colour still open). Implemented in `web/`.
   Guard rails in `page/h/`: `tokens.css` (every colour, font, size, radius, shadow and spacing step, named by role;
   new pages use only these), `mock/ConceptH.html` (the board as a standalone reference, all listing details made up;
   `?screen=list|swipe|map`), and `compare.js` (`node page/h/compare.js <page> [screen]` puts the page and the

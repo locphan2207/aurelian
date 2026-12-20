@@ -121,12 +121,18 @@
 .swipe-queue-text strong {
   font-size: var(--text-body);
   font-weight: var(--weight-semi);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .swipe-queue-text em {
   font-style: normal;
   font-size: var(--text-xs);
   color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .swipe-queue-price {
@@ -188,6 +194,11 @@
   transform: rotate(-5.5deg) translate(calc(var(--space-10) * -1), var(--space-7));
   opacity: 0.45;
   pointer-events: none;
+}
+
+.swipe-card.is-b1 .swipe-card-body,
+.swipe-card.is-b2 .swipe-card-body {
+  opacity: 0;
 }
 
 .swipe-card-art {

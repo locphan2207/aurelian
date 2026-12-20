@@ -260,29 +260,43 @@ export function getFloodUrl(): string {
   return custom && custom.trim().length > 0 ? custom.trim() : FLOOD_API_PATH;
 }
 
-let roadsPromise: Promise<RoadsVectorData | null> | null = null;
-let floodPromise: Promise<FloodVectorData | null> | null = null;
+let rawRoadsPromise: Promise<unknown | null> | null = null;
+let rawFloodPromise: Promise<unknown | null> | null = null;
+
+export async function fetchRawRoadsPayload(): Promise<unknown | null> {
+  if (!rawRoadsPromise) {
+    rawRoadsPromise = fetchJsonGracefully(getRoadsUrl()).then((payload) => {
+      if (!payload) rawRoadsPromise = null;
+      return payload;
+    });
+  }
+  return rawRoadsPromise;
+}
+
+export async function fetchRawFloodPayload(): Promise<unknown | null> {
+  if (!rawFloodPromise) {
+    rawFloodPromise = fetchJsonGracefully(getFloodUrl()).then((payload) => {
+      if (!payload) rawFloodPromise = null;
+      return payload;
+    });
+  }
+  return rawFloodPromise;
+}
 
 export async function fetchRoadsLayer(
   proj: MapProjection,
   signal?: AbortSignal,
 ): Promise<RoadsVectorData | null> {
-  if (!roadsPromise) {
-    roadsPromise = fetchJsonGracefully(getRoadsUrl(), signal).then((payload) =>
-      payload ? parseRoadsPayload(payload, proj) : null,
-    );
-  }
-  return roadsPromise;
+  const payload = await fetchRawRoadsPayload();
+  if (signal?.aborted || !payload) return null;
+  return parseRoadsPayload(payload, proj);
 }
 
 export async function fetchFloodLayer(
   proj: MapProjection,
   signal?: AbortSignal,
 ): Promise<FloodVectorData | null> {
-  if (!floodPromise) {
-    floodPromise = fetchJsonGracefully(getFloodUrl(), signal).then((payload) =>
-      payload ? parseFloodPayload(payload, proj) : null,
-    );
-  }
-  return floodPromise;
+  const payload = await fetchRawFloodPayload();
+  if (signal?.aborted || !payload) return null;
+  return parseFloodPayload(payload, proj);
 }

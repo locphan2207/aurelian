@@ -15,14 +15,18 @@ const outDir = path.join(root, 'out', 'compare');
 
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({
+    args: ['--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults'],
+  });
   for (const screen of screens.length ? screens : ['list', 'swipe', 'map']) {
     for (const [name, viewport] of Object.entries(sizes)) {
-      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, ignoreHTTPSErrors: true });
       const shot = async u => {
         const p = await ctx.newPage();
-        await p.goto(withScreen(u, screen), { waitUntil: 'networkidle' });
+        await p.goto(withScreen(u, screen), { waitUntil: 'load' });
+        await p.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
         await p.evaluate(() => document.fonts.ready);
+        await p.waitForTimeout(600);
         const b = await p.screenshot({ type: 'png' }); await p.close(); return b.toString('base64');
       };
       const [a, b] = [await shot(toUrl(target)), await shot(ref)];
