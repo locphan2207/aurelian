@@ -9,3 +9,5 @@ __pycache__/
 page/v2/*.json
 page/v2/*.png
 page/v2/preview.html
+web/node_modules/
+web/dist/

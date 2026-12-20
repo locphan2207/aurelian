@@ -1,0 +1,82 @@
+.swipe-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+}
+
+.swipe-phone-head {
+  display: none;
+}
+
+.swipe-stub-card {
+  width: 100%;
+  max-width: var(--card-width);
+  padding: var(--space-10);
+  border-radius: var(--radius-card);
+  background-color: var(--card);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.swipe-stub-icon {
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: var(--radius-pill);
+  background-color: var(--action-pill);
+  color: var(--action-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swipe-stub-card h2 {
+  font-size: var(--text-address-dp);
+  font-weight: var(--weight-black);
+  letter-spacing: var(--tracking-display);
+}
+
+.swipe-stub-card p {
+  font-size: var(--text-body);
+  color: var(--text-soft);
+}
+
+.swipe-stub-btn {
+  min-height: var(--button);
+  padding: 0 var(--space-9);
+  border-radius: var(--radius-pill);
+  background-color: var(--action);
+  color: var(--text-on-fill);
+  font-size: var(--text-md);
+  font-weight: var(--weight-black);
+}
+
+@media (max-width: 899px) {
+  .swipe-view {
+    justify-content: flex-start;
+    padding: var(--space-6) var(--gutter-phone);
+  }
+
+  .swipe-phone-head {
+    width: 100%;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .swipe-phone-head h1 {
+    font-size: var(--text-address-ph);
+    font-weight: var(--weight-black);
+    letter-spacing: var(--tracking-display);
+  }
+
+  .swipe-phone-head span {
+    font-size: var(--text-label);
+    color: var(--text-soft);
+  }
+}

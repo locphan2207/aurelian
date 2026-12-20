@@ -1,0 +1,199 @@
+.detail-panel {
+  width: var(--panel-width);
+  flex: none;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background-color: var(--card);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-panel-empty {
+  padding: var(--space-10);
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.detail-empty-title {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+
+.detail-empty-copy {
+  font-size: var(--text-body);
+  color: var(--text-muted);
+}
+
+.detail-art {
+  position: relative;
+  min-height: calc(var(--header-height) * 2 + var(--space-6));
+  padding: var(--space-8);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.detail-score-block {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+  color: var(--text-on-fill);
+}
+
+.detail-score-number {
+  font-family: var(--font-display);
+  font-size: var(--score-panel);
+  font-weight: var(--weight-black);
+  line-height: 0.78;
+  letter-spacing: var(--tracking-score);
+}
+
+.detail-score-word {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  padding-bottom: var(--space-1);
+}
+
+.detail-art-controls {
+  position: absolute;
+  top: var(--space-6);
+  right: var(--space-6);
+  display: flex;
+  gap: var(--space-3);
+}
+
+.detail-icon-btn {
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: var(--radius-pill);
+  background-color: var(--overlay);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.detail-icon-btn.is-saved {
+  color: var(--action-light);
+}
+
+.detail-body {
+  padding: var(--space-8) var(--space-9) var(--space-9);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  flex: 1;
+}
+
+.detail-address {
+  font-size: var(--text-address-dp);
+  font-weight: var(--weight-black);
+  letter-spacing: var(--tracking-display);
+  line-height: 1.08;
+  color: var(--text);
+}
+
+.detail-facts {
+  font-size: var(--text-label);
+  color: var(--text-soft);
+}
+
+.detail-verdict {
+  font-size: var(--text-md);
+  color: var(--text);
+}
+
+.detail-prices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+}
+
+.detail-price-tile {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-box);
+  background-color: var(--raised-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.detail-price-tile span {
+  font-size: var(--text-label);
+  color: var(--text-muted);
+}
+
+.detail-price-tile strong {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+
+.detail-price-tile .detail-price-offer {
+  color: var(--under);
+}
+
+.detail-monthly {
+  font-size: var(--text-label);
+  color: var(--text-soft);
+}
+
+.detail-monthly strong {
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+
+.detail-actions {
+  margin-top: auto;
+  display: flex;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+}
+
+.detail-primary-btn {
+  flex: 1;
+  height: var(--button);
+  border-radius: var(--radius-pill);
+  background-color: var(--action);
+  color: var(--text-on-fill);
+  font-size: var(--text-md);
+  font-weight: var(--weight-black);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.detail-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.detail-compare-btn {
+  height: var(--button);
+  padding: 0 var(--space-9);
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--line-strong);
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.detail-compare-btn:hover {
+  background-color: var(--raised-3);
+}
+
+@media (max-width: 899px) {
+  .detail-panel {
+    width: 100%;
+    border-radius: var(--radius-frame);
+  }
+}
