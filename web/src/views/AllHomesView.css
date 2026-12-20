@@ -104,6 +104,10 @@
   color: var(--text);
 }
 
+.all-homes-check-btn {
+  display: none;
+}
+
 .all-homes-sort {
   display: inline-flex;
   align-items: center;
@@ -553,7 +557,7 @@
     overflow-x: auto;
     scrollbar-width: none;
     padding-bottom: var(--space-1);
-    min-height: var(--pill-phone);
+    min-height: var(--tap);
   }
 
   .all-homes-toolbar::-webkit-scrollbar {
@@ -572,12 +576,33 @@
 
   .all-homes-token,
   .all-homes-add-filter {
-    height: var(--pill-phone);
+    height: var(--tap);
     font-size: var(--text-sm);
   }
 
+  .all-homes-check-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--tap);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background-color: var(--raised-2);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semi);
+    white-space: nowrap;
+    flex: none;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .all-homes-check-btn:hover {
+    background-color: var(--raised-4);
+  }
+
   .all-homes-sort {
-    height: var(--pill-phone);
+    height: var(--tap);
     margin-left: 0;
     padding: 0 var(--space-2) 0 var(--space-5);
     border-radius: var(--radius-pill);

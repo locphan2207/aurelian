@@ -114,6 +114,9 @@ export interface AppStateContextValue {
   signInPromptOpen: boolean;
   openSignInPrompt: () => void;
   dismissSignInPrompt: () => void;
+  checkAddressOpen: boolean;
+  openCheckAddress: () => void;
+  closeCheckAddress: () => void;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
 }
@@ -143,6 +146,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState<boolean>(isFirebaseConfigured);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signInPromptOpen, setSignInPromptOpen] = useState<boolean>(false);
+  const [checkAddressOpen, setCheckAddressOpen] = useState<boolean>(false);
 
   const promptedOnceRef = useRef<boolean>(readPromptDismissed());
   const savedIdsRef = useRef<Set<string>>(savedIds);
@@ -348,6 +352,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const openCheckAddress = useCallback(() => {
+    setAuthError(null);
+    setCheckAddressOpen(true);
+  }, []);
+
+  const closeCheckAddress = useCallback(() => {
+    setCheckAddressOpen(false);
+  }, []);
+
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
     try {
@@ -414,6 +427,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       signInPromptOpen,
       openSignInPrompt,
       dismissSignInPrompt,
+      checkAddressOpen,
+      openCheckAddress,
+      closeCheckAddress,
       signInWithGoogle,
       signOutUser,
     }),
@@ -445,6 +461,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       signInPromptOpen,
       openSignInPrompt,
       dismissSignInPrompt,
+      checkAddressOpen,
+      openCheckAddress,
+      closeCheckAddress,
       signInWithGoogle,
       signOutUser,
     ],

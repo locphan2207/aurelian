@@ -20,6 +20,7 @@ import {
   LayersIcon,
   LogOutIcon,
   MapIcon,
+  SearchIcon,
   UserIcon,
 } from '@/components/Icons';
 import { formatCardFacts } from '@/components/swipe/listingHelpers';
@@ -42,10 +43,12 @@ export function SavedView() {
     authLoading,
     firebaseConfigured,
     openSignInPrompt,
+    openCheckAddress,
     signOutUser,
   } = useAppState();
 
   const [skippedOpen, setSkippedOpen] = useState(false);
+  const firstName = user?.displayName?.split(' ')[0] ?? user?.email?.split('@')[0] ?? 'Account';
 
   const savedListings = useMemo(() => {
     const byId = new Map(listings.map((item) => [item.id, item]));
@@ -129,16 +132,44 @@ export function SavedView() {
             </button>
           )}
 
+          {firebaseConfigured && (
+            <button
+              type="button"
+              className="saved-check-mobile-btn"
+              onClick={openCheckAddress}
+            >
+              <SearchIcon size={15} />
+              <span>Check address</span>
+            </button>
+          )}
+
           {firebaseConfigured && !authLoading && (
             user ? (
-              <button
-                type="button"
-                className="saved-auth-mobile-btn"
-                onClick={() => void signOutUser()}
-              >
-                <LogOutIcon size={16} />
-                <span>Sign out</span>
-              </button>
+              <div className="saved-user-mobile-chip">
+                {user.photoURL ? (
+                  <img
+                    className="saved-user-mobile-avatar"
+                    src={user.photoURL}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <span className="saved-user-mobile-initial" aria-hidden="true">
+                    {firstName.slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <span className="saved-user-mobile-name fit">{firstName}</span>
+                <button
+                  type="button"
+                  className="saved-signout-mobile-btn"
+                  onClick={() => void signOutUser()}
+                  aria-label="Sign out"
+                  title="Sign out"
+                >
+                  <LogOutIcon size={16} />
+                  <span>Sign out</span>
+                </button>
+              </div>
             ) : (
               <button
                 type="button"

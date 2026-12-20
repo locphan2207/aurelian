@@ -71,7 +71,9 @@
   background-color: var(--raised-3);
 }
 
-.saved-auth-mobile-btn {
+.saved-auth-mobile-btn,
+.saved-check-mobile-btn,
+.saved-user-mobile-chip {
   display: none;
 }
 
@@ -514,6 +516,25 @@
     font-size: var(--text-address-ph);
   }
 
+  .saved-check-mobile-btn {
+    min-height: var(--tap);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background-color: var(--raised-2);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-size: var(--text-label);
+    font-weight: var(--weight-semi);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    white-space: nowrap;
+  }
+
+  .saved-check-mobile-btn:hover {
+    background-color: var(--raised-4);
+  }
+
   .saved-auth-mobile-btn {
     min-height: var(--tap);
     padding: 0 var(--space-5);
@@ -525,6 +546,67 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    white-space: nowrap;
+  }
+
+  .saved-user-mobile-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--tap);
+    padding: 0 var(--space-2) 0 var(--space-3);
+    border-radius: var(--radius-pill);
+    background-color: var(--raised-2);
+    border: 1px solid var(--line);
+    max-width: 100%;
+  }
+
+  .saved-user-mobile-avatar,
+  .saved-user-mobile-initial {
+    width: var(--space-10);
+    height: var(--space-10);
+    border-radius: var(--radius-pill);
+    flex: none;
+  }
+
+  .saved-user-mobile-avatar {
+    object-fit: cover;
+  }
+
+  .saved-user-mobile-initial {
+    background-color: var(--action-pill);
+    color: var(--action-pale);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+  }
+
+  .saved-user-mobile-name {
+    font-size: var(--text-label);
+    font-weight: var(--weight-medium);
+    color: var(--text-soft);
+    min-width: 0;
+  }
+
+  .saved-signout-mobile-btn {
+    min-height: var(--tap);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--text-label);
+    font-weight: var(--weight-semi);
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .saved-signout-mobile-btn:hover {
+    color: var(--text);
+    background-color: var(--raised-3);
   }
 
   .saved-card {
