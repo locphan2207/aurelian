@@ -118,7 +118,8 @@ Results on 13 Dec 2026: 371 listings, 187 scored (17 Excellent, 85 Good). Top: 1
   Dept. of Conservation `WellSTAR/Wells/0`; CGS ArcGIS Online `CA_Tsunami_Hazard_Area/FeatureServer/0` (keep `Evacuate = Yes…` only; replaced the token-gated `IW_Tsunami_Hazard_Area` on 19 Dec 2026);
   FEMA NFHL layer 28; NCES `EDGE_GEOCODE_PUBLICSCH_2223/MapServer/0` (public schools); Census `TIGERweb/Tracts_Blocks/MapServer/0`.
 - Automated data pipeline (19 Dec 2026): config-driven markets in `config/markets.json` (starting with `oc-west`), RentCast free API fetcher in `tools/fetch_rentcast.py` (50 calls/mo cap, Zillow links, Redfin-compatible CSVs), Cloud Run Job entrypoint `tools/run_job.py` + `Dockerfile`.
-- Google Cloud project: `aurelian-house-grader` (display name `aurelian`, region `us-west1`, Firestore Native DB + GCS bucket `gs://aurelian-house-grader-data`).
+- Google Cloud project: `aurelian-house-grader` (display name `aurelian`, region `us-west1`, Firestore Native DB `(default)` + GCS bucket `gs://aurelian-house-grader-data`).
+- Firebase (20 Dec 2026): Web App config in `firebase-applet-config.json` (targeting `(default)` Firestore Native DB), Google Sign-In enabled in Firebase Auth (`localhost` authorized; add Cloud Run URL on deploy), and `firestore.rules` deployed (`grades`/`listings`/`runs` public read-only, `sold_comps` backend-only, `users/{uid}/saved` & `users/{uid}/skipped` owner-only with schema validation).
 - GitHub's integration here can't create repositories; the owner creates them.
 
 ## Published pages (claude.ai, private to the owner)
