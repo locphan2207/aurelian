@@ -2,9 +2,12 @@ import type { ReactNode } from 'react';
 import { useAppState } from '@/context/AppStateContext';
 import type { TabId } from '@/types/listing';
 import {
+  AlertTriangleIcon,
+  CheckIcon,
   HeartIcon,
   HomeIcon,
   LayersIcon,
+  LoaderIcon,
   LogOutIcon,
   MapIcon,
   SearchIcon,
@@ -34,11 +37,24 @@ export function Shell({ children }: ShellProps) {
     firebaseConfigured,
     openSignInPrompt,
     openCheckAddress,
+    activeAddressCheck,
     signOutUser,
   } = useAppState();
 
   const savedCount = savedIds.size;
   const firstName = user?.displayName?.split(' ')[0] ?? user?.email?.split('@')[0] ?? 'Account';
+
+  const checkStatus = activeAddressCheck?.status ?? null;
+  const isChecking = checkStatus === 'starting' || checkStatus === 'running';
+  const isCheckReady = checkStatus === 'ok';
+  const isCheckProblem = checkStatus === 'not_found' || checkStatus === 'error';
+  const checkBtnLabel = isChecking
+    ? 'Checking…'
+    : isCheckReady
+      ? 'Check ready'
+      : isCheckProblem
+        ? 'Check failed'
+        : 'Check address';
 
   return (
     <div className="shell" data-tab={activeTab}>
@@ -75,11 +91,27 @@ export function Shell({ children }: ShellProps) {
           {firebaseConfigured && (
             <button
               type="button"
-              className="shell-check-btn"
+              className={`shell-check-btn${
+                isChecking
+                  ? ' is-checking'
+                  : isCheckReady
+                    ? ' is-ready'
+                    : isCheckProblem
+                      ? ' is-problem'
+                      : ''
+              }`}
               onClick={openCheckAddress}
             >
-              <SearchIcon size={15} />
-              <span>Check address</span>
+              {isChecking ? (
+                <LoaderIcon size={15} className="shell-check-spin" />
+              ) : isCheckReady ? (
+                <CheckIcon size={15} />
+              ) : isCheckProblem ? (
+                <AlertTriangleIcon size={15} />
+              ) : (
+                <SearchIcon size={15} />
+              )}
+              <span>{checkBtnLabel}</span>
             </button>
           )}
 

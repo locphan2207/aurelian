@@ -12,12 +12,14 @@ import {
 } from '@/lib/format';
 import {
   AlertTriangleIcon,
+  CheckIcon,
   ChevronDownIcon,
   CompareIcon,
   ExternalLinkIcon,
   HeartIcon,
   HomeIcon,
   LayersIcon,
+  LoaderIcon,
   LogOutIcon,
   MapIcon,
   SearchIcon,
@@ -44,11 +46,24 @@ export function SavedView() {
     firebaseConfigured,
     openSignInPrompt,
     openCheckAddress,
+    activeAddressCheck,
     signOutUser,
   } = useAppState();
 
   const [skippedOpen, setSkippedOpen] = useState(false);
   const firstName = user?.displayName?.split(' ')[0] ?? user?.email?.split('@')[0] ?? 'Account';
+
+  const checkStatus = activeAddressCheck?.status ?? null;
+  const isChecking = checkStatus === 'starting' || checkStatus === 'running';
+  const isCheckReady = checkStatus === 'ok';
+  const isCheckProblem = checkStatus === 'not_found' || checkStatus === 'error';
+  const checkBtnLabel = isChecking
+    ? 'Checking…'
+    : isCheckReady
+      ? 'Check ready'
+      : isCheckProblem
+        ? 'Check failed'
+        : 'Check address';
 
   const savedListings = useMemo(() => {
     const byId = new Map(listings.map((item) => [item.id, item]));
@@ -135,11 +150,27 @@ export function SavedView() {
           {firebaseConfigured && (
             <button
               type="button"
-              className="saved-check-mobile-btn"
+              className={`saved-check-mobile-btn${
+                isChecking
+                  ? ' is-checking'
+                  : isCheckReady
+                    ? ' is-ready'
+                    : isCheckProblem
+                      ? ' is-problem'
+                      : ''
+              }`}
               onClick={openCheckAddress}
             >
-              <SearchIcon size={15} />
-              <span>Check address</span>
+              {isChecking ? (
+                <LoaderIcon size={15} className="saved-check-spin" />
+              ) : isCheckReady ? (
+                <CheckIcon size={15} />
+              ) : isCheckProblem ? (
+                <AlertTriangleIcon size={15} />
+              ) : (
+                <SearchIcon size={15} />
+              )}
+              <span>{checkBtnLabel}</span>
             </button>
           )}
 

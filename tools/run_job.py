@@ -11,6 +11,7 @@ Environment variables:
   TARGET_CITIES      Optional comma/semicolon-separated subset of market cities to query
   BACKFILL_SOLD      Set 'true' to fetch 365 days of sold comps instead of 14 days
   TARGET_ADDRESS     Optional single address for 1-call ad-hoc refresh
+  RUN_ID             Optional Firestore runs/{RUN_ID} document ID for live progress tracking
   MAX_RENTCAST_CALLS Hard cap on RentCast API calls per run (default: 8)
   TRIGGER            Label for run log: scheduled | manual | adhoc_address
   LOCAL_ONLY         Set 'true' (or pass --local) to skip Firestore/GCS sync for local testing
@@ -41,6 +42,72 @@ def slugify(addr, city, zip_code=''):
     return re.sub(r'[^a-z0-9]+', '-', raw.lower()).strip('-')[:120]
 
 
+def norm_text(val):
+    return re.sub(r'[^a-z0-9]+', ' ', (val or '').lower()).strip()
+
+
+def find_matched_listing(
+    listings_data,
+    target_address,
+    rc_matched_address=None,
+    rc_matched_city=None,
+    rc_matched_zip=None,
+):
+    """Find the graded listing row corresponding to an ad-hoc target_address lookup."""
+    if not listings_data:
+        return None
+
+    # 1. Exact slug match using RentCast's normalized address/city/zip
+    if rc_matched_address and rc_matched_city:
+        want_slug = slugify(rc_matched_address, rc_matched_city, rc_matched_zip or '')
+        for row in listings_data:
+            if slugify(row.get('address'), row.get('city'), row.get('zip')) == want_slug:
+                return row
+        want_addr = norm_text(rc_matched_address)
+        want_city = norm_text(rc_matched_city)
+        for row in listings_data:
+            if norm_text(row.get('address')) == want_addr and norm_text(row.get('city')) == want_city:
+                return row
+
+    # 2. Match against target_address street (before first comma) + optional city
+    parts = [p.strip() for p in (target_address or '').split(',') if p.strip()]
+    street_q = norm_text(parts[0]) if parts else norm_text(target_address)
+    city_q = norm_text(parts[1]) if len(parts) >= 2 else ''
+
+    if street_q:
+        # Exact street + city match
+        if city_q:
+            for row in listings_data:
+                if norm_text(row.get('address')) == street_q and norm_text(row.get('city')) == city_q:
+                    return row
+        # Exact street match
+        for row in listings_data:
+            if norm_text(row.get('address')) == street_q:
+                return row
+        # Token match (street number + street name word)
+        tokens = street_q.split()
+        if len(tokens) >= 2:
+            num, word = tokens[0], tokens[1]
+            candidates = []
+            for row in listings_data:
+                r_addr = norm_text(row.get('address'))
+                r_tokens = r_addr.split()
+                if r_tokens and r_tokens[0] == num and word in r_tokens[1:]:
+                    same_city = bool(city_q) and norm_text(row.get('city')) == city_q
+                    candidates.append((1 if same_city else 0, row))
+            if candidates:
+                candidates.sort(key=lambda pair: pair[0], reverse=True)
+                return candidates[0][1]
+
+    return None
+
+
+def update_run_doc(db, run_id, data):
+    if db is None or not run_id:
+        return
+    db.collection('runs').document(run_id).set(data, merge=True)
+
+
 def load_market(market_id=None):
     cfg = json.load(open(MARKETS_PATH))
     mid = market_id or os.environ.get('MARKET_ID') or cfg['default_market']
@@ -49,7 +116,19 @@ def load_market(market_id=None):
 
 def run_cmd(cmd, env=None):
     print('+', ' '.join(cmd), file=sys.stderr, flush=True)
-    res = subprocess.run(cmd, cwd=HERE, env=env or os.environ.copy(), check=True)
+    res = subprocess.run(
+        cmd,
+        cwd=HERE,
+        env=env or os.environ.copy(),
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    if res.stderr:
+        print(res.stderr, file=sys.stderr, end='' if res.stderr.endswith('\n') else '\n', flush=True)
+    if res.returncode != 0:
+        lines = [line.strip() for line in (res.stderr or '').splitlines() if line.strip()]
+        detail = lines[-1] if lines else f'Command {cmd[0]} failed with exit code {res.returncode}'
+        raise RuntimeError(detail)
     return res
 
 
@@ -348,7 +427,7 @@ def sync_to_firestore(db, market_id, market, run_meta, mark_missing_inactive=Tru
          or 'road' in str(m.get('method', '')).lower()),
         methods_data[-1] if methods_data else {},
     )
-    run_id = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + f'_{market_id}'
+    run_id = run_meta.get('run_id') or (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + f'_{market_id}')
     summary = {
         'market_id': market_id,
         'started_at': run_meta['started_at'],
@@ -356,7 +435,9 @@ def sync_to_firestore(db, market_id, market, run_meta, mark_missing_inactive=Tru
         'trigger': run_meta['trigger'],
         'fetch_mode': run_meta.get('fetch_mode'),
         'target_cities': run_meta.get('target_cities'),
+        'target_address': run_meta.get('target_address'),
         'status': 'ok',
+        'stage': 'done',
         'rentcast_calls_used': run_meta.get('calls_used', 0),
         'active_count': len(listings_data),
         'scored_count': sum(1 for r in listings_data if r.get('score') is not None),
@@ -366,7 +447,24 @@ def sync_to_firestore(db, market_id, market, run_meta, mark_missing_inactive=Tru
         'backtest_median_miss_pct': v2.get('median_error_pct', v2.get('median_err_pct')),
         'backtest_within_10_pct': v2.get('within_10_pct', v2.get('within_10pct')),
     }
-    db.collection('runs').document(run_id).set(summary)
+    if run_meta.get('target_address'):
+        matched = find_matched_listing(
+            listings_data,
+            run_meta['target_address'],
+            rc_matched_address=run_meta.get('rc_matched_address'),
+            rc_matched_city=run_meta.get('rc_matched_city'),
+            rc_matched_zip=run_meta.get('rc_matched_zip'),
+        )
+        if matched:
+            summary.update({
+                'matched_listing_id': slugify(matched['address'], matched['city'], matched.get('zip')),
+                'matched_address': matched.get('address'),
+                'matched_city': matched.get('city'),
+                'matched_score': matched.get('score'),
+                'matched_label': matched.get('label'),
+                'matched_asking': matched.get('asking'),
+            })
+    db.collection('runs').document(run_id).set(summary, merge=True)
     print('run_job: Firestore sync complete:', json.dumps(summary), file=sys.stderr)
     return summary
 
@@ -407,6 +505,10 @@ def main():
     target_cities = (args.cities or '').strip() or None
     fetch_mode = args.mode
     trigger = os.environ.get('TRIGGER') or ('adhoc_address' if target_address else 'manual')
+    run_id = (
+        os.environ.get('RUN_ID', '').strip()
+        or (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + f'_{market_id}')
+    )
 
     is_full_active_refresh = (
         not args.skip_rentcast
@@ -420,10 +522,12 @@ def main():
     )
 
     run_meta = {
+        'run_id': run_id,
         'started_at': datetime.now(timezone.utc).isoformat(),
         'trigger': trigger,
         'fetch_mode': 'skip' if args.skip_rentcast else ('address' if target_address else fetch_mode),
         'target_cities': [c.strip() for c in re.split(r'[,;]+', target_cities) if c.strip()] if target_cities else None,
+        'target_address': target_address,
         'calls_used': 0,
     }
 
@@ -431,47 +535,107 @@ def main():
     need_maps = force_maps or not os.path.exists(os.path.join(HERE, 'geo', 'segments.parquet'))
     hydrated_sold = 0
 
-    if not local_only:
-        from google.cloud import firestore, storage
-        db = firestore.Client(project=project_id)
-        bucket = storage.Client(project=project_id).bucket(bucket_name)
-        need_maps = sync_geo_from_gcs(bucket, market_id, force_maps)
-        download_redfin_from_gcs(bucket, market_id)
-        hydrated_sold = hydrate_sold_history_from_firestore(db, market_id)
-        if not is_full_active_refresh:
-            hydrate_active_listings_from_firestore(db, market_id)
+    try:
+        if not local_only:
+            from google.cloud import firestore, storage
+            db = firestore.Client(project=project_id)
+            bucket = storage.Client(project=project_id).bucket(bucket_name)
+            update_run_doc(db, run_id, {
+                'status': 'running',
+                'stage': 'fetching',
+                'market_id': market_id,
+                'trigger': trigger,
+                'fetch_mode': run_meta['fetch_mode'],
+                'target_address': target_address,
+                'started_at': run_meta['started_at'],
+            })
+            need_maps = sync_geo_from_gcs(bucket, market_id, force_maps)
+            download_redfin_from_gcs(bucket, market_id)
+            hydrated_sold = hydrate_sold_history_from_firestore(db, market_id)
+            if not is_full_active_refresh:
+                hydrate_active_listings_from_firestore(db, market_id)
 
-    env = os.environ.copy()
-    env['AREA_BOX'] = ','.join(str(x) for x in market['bbox'])
-    if need_maps:
-        run_cmd(['bash', 'tools/fetch_public_data.sh'], env=env)
-        if bucket:
-            upload_geo_to_gcs(bucket, market_id)
+        env = os.environ.copy()
+        env['AREA_BOX'] = ','.join(str(x) for x in market['bbox'])
+        if need_maps:
+            run_cmd(['bash', 'tools/fetch_public_data.sh'], env=env)
+            if bucket:
+                upload_geo_to_gcs(bucket, market_id)
 
-    if not args.skip_rentcast:
-        cmd = ['python3', 'tools/fetch_rentcast.py', '--market', market_id]
-        if target_address:
-            cmd += ['--address', target_address]
+        if not args.skip_rentcast:
+            cmd = ['python3', 'tools/fetch_rentcast.py', '--market', market_id]
+            if target_address:
+                cmd += ['--address', target_address]
+            else:
+                sold_days = 365 if (backfill_sold or hydrated_sold == 0) else int(os.environ.get('SOLD_DAYS', '14'))
+                cmd += ['--mode', fetch_mode, '--sold-days', str(sold_days)]
+                if target_cities:
+                    cmd += ['--cities', target_cities]
+            run_cmd(cmd, env=env)
+            meta_path = os.path.join(HERE, 'data', 'rentcast', 'meta.json')
+            rc_meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
+            calls_used = rc_meta.get('calls_used', 0)
+            run_meta['calls_used'] = calls_used
+
+            if target_address and (rc_meta.get('not_found') or rc_meta.get('matched_count', 1) == 0):
+                not_found_msg = (
+                    f"No active for-sale listing found for '{target_address}' on RentCast. "
+                    "Check the spelling and city, or make sure it's currently listed for sale."
+                )
+                print(f'run_job: {not_found_msg}', file=sys.stderr)
+                update_run_doc(db, run_id, {
+                    'status': 'not_found',
+                    'stage': 'done',
+                    'error_message': not_found_msg,
+                    'rentcast_calls_used': calls_used,
+                    'finished_at': datetime.now(timezone.utc).isoformat(),
+                })
+                return
+
+            if target_address:
+                run_meta['rc_matched_address'] = rc_meta.get('matched_address')
+                run_meta['rc_matched_city'] = rc_meta.get('matched_city')
+                run_meta['rc_matched_zip'] = rc_meta.get('matched_zip')
+
+            update_run_doc(db, run_id, {
+                'status': 'running',
+                'stage': 'grading',
+                'rentcast_calls_used': calls_used,
+            })
         else:
-            sold_days = 365 if (backfill_sold or hydrated_sold == 0) else int(os.environ.get('SOLD_DAYS', '14'))
-            cmd += ['--mode', fetch_mode, '--sold-days', str(sold_days)]
-            if target_cities:
-                cmd += ['--cities', target_cities]
-        run_cmd(cmd, env=env)
-        meta_path = os.path.join(HERE, 'data', 'rentcast', 'meta.json')
-        if os.path.exists(meta_path):
-            run_meta['calls_used'] = json.load(open(meta_path)).get('calls_used', 0)
+            update_run_doc(db, run_id, {
+                'status': 'running',
+                'stage': 'grading',
+            })
 
-    run_cmd(['bash', 'tools/run_all.sh'], env=env)
-    run_cmd(['python3', 'page/v2/build.py'], env=env)
+        run_cmd(['bash', 'tools/run_all.sh'], env=env)
+        run_cmd(['python3', 'page/v2/build.py'], env=env)
 
-    if not local_only:
-        sync_to_firestore(
-            db, market_id, market, run_meta,
-            mark_missing_inactive=is_full_active_refresh,
-            fetched_active=fetched_active,
-        )
-        upload_exports_to_gcs(bucket, market_id)
+        if not local_only:
+            update_run_doc(db, run_id, {
+                'status': 'running',
+                'stage': 'saving',
+            })
+            sync_to_firestore(
+                db, market_id, market, run_meta,
+                mark_missing_inactive=is_full_active_refresh,
+                fetched_active=fetched_active,
+            )
+            upload_exports_to_gcs(bucket, market_id)
+    except (Exception, SystemExit) as exc:
+        if isinstance(exc, SystemExit) and exc.code in (None, 0):
+            raise
+        if db is not None:
+            try:
+                update_run_doc(db, run_id, {
+                    'status': 'error',
+                    'stage': 'done',
+                    'error_message': str(exc)[:300] or 'Job failed unexpectedly.',
+                    'finished_at': datetime.now(timezone.utc).isoformat(),
+                })
+            except Exception as write_err:
+                print(f'run_job: failed to record error status: {write_err}', file=sys.stderr)
+        raise
 
 
 if __name__ == '__main__':

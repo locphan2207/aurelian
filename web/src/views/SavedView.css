@@ -535,6 +535,37 @@
     background-color: var(--raised-4);
   }
 
+  .saved-check-mobile-btn.is-checking {
+    background-color: var(--action-pill);
+    border-color: var(--action-edge);
+    color: var(--action-pale);
+  }
+
+  .saved-check-mobile-btn.is-ready {
+    background-color: var(--under-bg);
+    border-color: var(--line-strong);
+    color: var(--under);
+  }
+
+  .saved-check-mobile-btn.is-problem {
+    background-color: var(--problem-box-bg);
+    border-color: var(--problem-box-line);
+    color: var(--problem);
+  }
+
+  @keyframes saved-check-rotate {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .saved-check-spin {
+    animation: saved-check-rotate 900ms linear infinite;
+  }
+
   .saved-auth-mobile-btn {
     min-height: var(--tap);
     padding: 0 var(--space-5);

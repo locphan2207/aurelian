@@ -175,3 +175,19 @@ export function LogOutIcon({ size = 16, className, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function CheckIcon({ size = 16, className, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)} {...rest}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+export function LoaderIcon({ size = 16, className, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)} {...rest}>
+      <path d="M21 12a9 9 0 1 1-6.2-8.56" />
+    </svg>
+  );
+}

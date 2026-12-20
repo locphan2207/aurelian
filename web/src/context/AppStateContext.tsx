@@ -36,7 +36,90 @@ import { isNewToday } from '@/lib/format';
 const SAVED_STORAGE_KEY = 'aurelian:savedIds:v1';
 const SKIPPED_STORAGE_KEY = 'aurelian:skippedIds:v1';
 const PROMPT_DISMISSED_KEY = 'aurelian:signInPromptDismissed:v1';
+const ACTIVE_CHECK_STORAGE_KEY = 'aurelian:activeAddressCheck:v1';
 const VALID_TABS: readonly TabId[] = ['swipe', 'list', 'map', 'saved'];
+const CHECK_POLL_INTERVAL_MS = 2500;
+
+export type AddressCheckStatus = 'starting' | 'running' | 'ok' | 'not_found' | 'error';
+export type AddressCheckStage = 'starting' | 'fetching' | 'grading' | 'saving' | 'done';
+
+export interface ActiveAddressCheck {
+  runId: string;
+  address: string;
+  status: AddressCheckStatus;
+  stage: AddressCheckStage;
+  startedAt: string;
+  finishedAt: string | null;
+  errorMessage: string | null;
+  rentcastCallsUsed: number;
+  matchedListingId: string | null;
+  matchedAddress: string | null;
+  matchedCity: string | null;
+  matchedScore: number | null;
+  matchedLabel: string | null;
+  matchedAsking: number | null;
+}
+
+export function isAddressCheckInFlight(check: ActiveAddressCheck | null): boolean {
+  return check !== null && (check.status === 'starting' || check.status === 'running');
+}
+
+function readStoredActiveCheck(): ActiveAddressCheck | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_CHECK_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ActiveAddressCheck>;
+    if (
+      !parsed ||
+      typeof parsed.runId !== 'string' ||
+      typeof parsed.address !== 'string' ||
+      (parsed.status !== 'starting' && parsed.status !== 'running')
+    ) {
+      window.localStorage.removeItem(ACTIVE_CHECK_STORAGE_KEY);
+      return null;
+    }
+    return {
+      runId: parsed.runId,
+      address: parsed.address,
+      status: parsed.status,
+      stage:
+        parsed.stage === 'starting' ||
+        parsed.stage === 'fetching' ||
+        parsed.stage === 'grading' ||
+        parsed.stage === 'saving' ||
+        parsed.stage === 'done'
+          ? parsed.stage
+          : 'starting',
+      startedAt: typeof parsed.startedAt === 'string' ? parsed.startedAt : new Date().toISOString(),
+      finishedAt: null,
+      errorMessage: null,
+      rentcastCallsUsed:
+        typeof parsed.rentcastCallsUsed === 'number' ? parsed.rentcastCallsUsed : 0,
+      matchedListingId: null,
+      matchedAddress: null,
+      matchedCity: null,
+      matchedScore: null,
+      matchedLabel: null,
+      matchedAsking: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredActiveCheck(check: ActiveAddressCheck | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (isAddressCheckInFlight(check)) {
+      window.localStorage.setItem(ACTIVE_CHECK_STORAGE_KEY, JSON.stringify(check));
+    } else {
+      window.localStorage.removeItem(ACTIVE_CHECK_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
 
 function readInitialTab(): TabId {
   if (typeof window === 'undefined') return 'list';
@@ -84,6 +167,7 @@ export interface AppStateContextValue {
   listings: GradeListing[];
   loading: boolean;
   error: string | null;
+  reloadListings: () => Promise<GradeListing[]>;
   firebaseConfigured: boolean;
   activeTab: TabId;
   setActiveTab: (tab: TabId) => void;
@@ -94,6 +178,8 @@ export interface AppStateContextValue {
   unskipListing: (listingId: string) => void;
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
+  openListingDetails: (listingId: string) => void;
+  phoneDetailRequestId: number;
   compareIds: string[];
   toggleCompare: (listingId: string) => void;
   clearCompare: () => void;
@@ -117,6 +203,9 @@ export interface AppStateContextValue {
   checkAddressOpen: boolean;
   openCheckAddress: () => void;
   closeCheckAddress: () => void;
+  activeAddressCheck: ActiveAddressCheck | null;
+  setActiveAddressCheck: (check: ActiveAddressCheck | null) => void;
+  clearAddressCheck: () => void;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
 }
@@ -135,6 +224,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [phoneDetailRequestId, setPhoneDetailRequestId] = useState<number>(0);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState<boolean>(false);
 
@@ -147,6 +237,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [signInPromptOpen, setSignInPromptOpen] = useState<boolean>(false);
   const [checkAddressOpen, setCheckAddressOpen] = useState<boolean>(false);
+  const [activeAddressCheck, setActiveAddressCheckState] = useState<ActiveAddressCheck | null>(() =>
+    readStoredActiveCheck(),
+  );
 
   const promptedOnceRef = useRef<boolean>(readPromptDismissed());
   const savedIdsRef = useRef<Set<string>>(savedIds);
@@ -162,6 +255,28 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       url.searchParams.set('screen', tab);
       window.history.replaceState({}, '', url.toString());
     }
+  }, []);
+
+  const reloadListings = useCallback(async (): Promise<GradeListing[]> => {
+    if (!isFirebaseConfigured) return [];
+    const rows = await fetchActiveGrades('oc-west');
+    setListings(rows);
+    setError(null);
+    setSelectedId((prev) => {
+      if (prev && rows.some((item) => item.id === prev)) return prev;
+      return rows[0]?.id ?? null;
+    });
+    return rows;
+  }, []);
+
+  const setActiveAddressCheck = useCallback((check: ActiveAddressCheck | null) => {
+    setActiveAddressCheckState(check);
+    writeStoredActiveCheck(check);
+  }, []);
+
+  const clearAddressCheck = useCallback(() => {
+    setActiveAddressCheckState(null);
+    writeStoredActiveCheck(null);
   }, []);
 
   // Load active grades once on startup.
@@ -195,6 +310,173 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  // Poll live status while an address check is in flight; auto-reload listings when done.
+  const activeRunId = activeAddressCheck?.runId ?? null;
+  const activeCheckInFlight = isAddressCheckInFlight(activeAddressCheck);
+
+  useEffect(() => {
+    if (!user || !activeRunId || !activeCheckInFlight) return;
+
+    let cancelled = false;
+    let timerId: number | null = null;
+    let consecutiveFailures = 0;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(() => {
+        void pollOnce();
+      }, CHECK_POLL_INTERVAL_MS);
+    };
+
+    const pollOnce = async () => {
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch(
+          `/api/refresh/status?runId=${encodeURIComponent(activeRunId)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+            },
+          },
+        );
+
+        if (cancelled) return;
+
+        if (res.status === 404) {
+          setActiveAddressCheckState((prev) => {
+            if (!prev || prev.runId !== activeRunId) return prev;
+            const next: ActiveAddressCheck = {
+              ...prev,
+              status: 'error',
+              stage: 'done',
+              errorMessage: 'Could not find this check run. Try again.',
+              finishedAt: new Date().toISOString(),
+            };
+            writeStoredActiveCheck(next);
+            return next;
+          });
+          return;
+        }
+
+        if (!res.ok) {
+          consecutiveFailures += 1;
+          if (consecutiveFailures >= 6) {
+            setActiveAddressCheckState((prev) => {
+              if (!prev || prev.runId !== activeRunId) return prev;
+              const next: ActiveAddressCheck = {
+                ...prev,
+                status: 'error',
+                stage: 'done',
+                errorMessage: 'Lost connection while tracking this check. Try again.',
+                finishedAt: new Date().toISOString(),
+              };
+              writeStoredActiveCheck(next);
+              return next;
+            });
+            return;
+          }
+          scheduleNext();
+          return;
+        }
+
+        consecutiveFailures = 0;
+        const data = (await res.json()) as {
+          runId?: string;
+          status?: AddressCheckStatus;
+          stage?: AddressCheckStage;
+          target_address?: string | null;
+          started_at?: string | null;
+          finished_at?: string | null;
+          error_message?: string | null;
+          rentcast_calls_used?: number;
+          matched_listing_id?: string | null;
+          matched_address?: string | null;
+          matched_city?: string | null;
+          matched_score?: number | null;
+          matched_label?: string | null;
+          matched_asking?: number | null;
+        };
+
+        if (cancelled) return;
+
+        const nextStatus: AddressCheckStatus =
+          data.status === 'starting' ||
+          data.status === 'running' ||
+          data.status === 'ok' ||
+          data.status === 'not_found' ||
+          data.status === 'error'
+            ? data.status
+            : 'running';
+
+        const nextStage: AddressCheckStage =
+          data.stage === 'starting' ||
+          data.stage === 'fetching' ||
+          data.stage === 'grading' ||
+          data.stage === 'saving' ||
+          data.stage === 'done'
+            ? data.stage
+            : nextStatus === 'starting'
+              ? 'starting'
+              : nextStatus === 'running'
+                ? 'fetching'
+                : 'done';
+
+        setActiveAddressCheckState((prev) => {
+          if (!prev || prev.runId !== activeRunId) return prev;
+          const next: ActiveAddressCheck = {
+            runId: prev.runId,
+            address: data.target_address || prev.address,
+            status: nextStatus,
+            stage: nextStage,
+            startedAt: data.started_at || prev.startedAt,
+            finishedAt: data.finished_at ?? prev.finishedAt,
+            errorMessage: data.error_message ?? null,
+            rentcastCallsUsed:
+              typeof data.rentcast_calls_used === 'number'
+                ? data.rentcast_calls_used
+                : prev.rentcastCallsUsed,
+            matchedListingId: data.matched_listing_id ?? prev.matchedListingId,
+            matchedAddress: data.matched_address ?? prev.matchedAddress,
+            matchedCity: data.matched_city ?? prev.matchedCity,
+            matchedScore:
+              typeof data.matched_score === 'number' ? data.matched_score : prev.matchedScore,
+            matchedLabel: data.matched_label ?? prev.matchedLabel,
+            matchedAsking:
+              typeof data.matched_asking === 'number' ? data.matched_asking : prev.matchedAsking,
+          };
+          writeStoredActiveCheck(next);
+          return next;
+        });
+
+        if (nextStatus === 'ok') {
+          void reloadListings().catch(() => undefined);
+          return;
+        }
+
+        if (nextStatus === 'starting' || nextStatus === 'running') {
+          scheduleNext();
+        }
+      } catch {
+        if (cancelled) return;
+        consecutiveFailures += 1;
+        if (consecutiveFailures < 6) {
+          scheduleNext();
+        }
+      }
+    };
+
+    timerId = window.setTimeout(() => {
+      void pollOnce();
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [activeCheckInFlight, activeRunId, reloadListings, user]);
 
   // Subscribe to Firebase Auth and merge local saved/skipped lists into Firestore on sign-in.
   useEffect(() => {
@@ -387,6 +669,22 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [listings, filters, sortBy, mapViewIds],
   );
 
+  const filteredListingsRef = useRef<GradeListing[]>(filteredListings);
+  filteredListingsRef.current = filteredListings;
+
+  const openListingDetails = useCallback(
+    (listingId: string) => {
+      if (!filteredListingsRef.current.some((item) => item.id === listingId)) {
+        setFilters(DEFAULT_FILTERS);
+        setMapViewIds(null);
+      }
+      setSelectedId(listingId);
+      setActiveTab('list');
+      setPhoneDetailRequestId((n) => n + 1);
+    },
+    [setActiveTab],
+  );
+
   const newTodayListings = useMemo(
     () => listings.filter((item) => isNewToday(item)),
     [listings],
@@ -397,6 +695,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       listings,
       loading,
       error,
+      reloadListings,
       firebaseConfigured: isFirebaseConfigured,
       activeTab,
       setActiveTab,
@@ -407,6 +706,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       unskipListing,
       selectedId,
       setSelectedId,
+      openListingDetails,
+      phoneDetailRequestId,
       compareIds,
       toggleCompare,
       clearCompare,
@@ -430,6 +731,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       checkAddressOpen,
       openCheckAddress,
       closeCheckAddress,
+      activeAddressCheck,
+      setActiveAddressCheck,
+      clearAddressCheck,
       signInWithGoogle,
       signOutUser,
     }),
@@ -437,6 +741,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       listings,
       loading,
       error,
+      reloadListings,
       activeTab,
       setActiveTab,
       savedIds,
@@ -445,6 +750,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       skipListing,
       unskipListing,
       selectedId,
+      openListingDetails,
+      phoneDetailRequestId,
       compareIds,
       toggleCompare,
       clearCompare,
@@ -464,6 +771,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       checkAddressOpen,
       openCheckAddress,
       closeCheckAddress,
+      activeAddressCheck,
+      setActiveAddressCheck,
+      clearAddressCheck,
       signInWithGoogle,
       signOutUser,
     ],
