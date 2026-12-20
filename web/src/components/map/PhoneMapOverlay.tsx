@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { FilterState, GradeListing } from '@/types/listing';
+import type { FilterState, GradeKey, GradeListing } from '@/types/listing';
 import { fmtShortPrice, gradeKey, gradeWord, vsEstimatePct } from '@/lib/format';
 import { DetailPanel } from '@/components/DetailPanel';
+import { MIN_SCORE_OPTIONS } from '@/components/allhomes/plainText';
 import {
   AlertTriangleIcon,
   CloseIcon,
   HeartIcon,
   LayersIcon,
+  PlusIcon,
   SearchIcon,
 } from '@/components/Icons';
 import { FloodIcon, ListIcon, RoadIcon } from '@/components/map/MapIcons';
 import { OC_WEST_CITIES } from '@/components/map/projection';
+
+const PHONE_LEGEND_GRADES: ReadonlyArray<{ key: GradeKey; label: string }> = [
+  { key: 'excellent', label: 'Excellent' },
+  { key: 'good', label: 'Good' },
+  { key: 'fair', label: 'Fair' },
+  { key: 'weak', label: 'Weak' },
+  { key: 'avoid', label: 'Avoid' },
+];
 
 export interface PhoneMapOverlayProps {
   cards: GradeListing[];
@@ -20,6 +30,8 @@ export interface PhoneMapOverlayProps {
   savedIds: Set<string>;
   filters: FilterState;
   onUpdateFilters: (updater: (prev: FilterState) => FilterState) => void;
+  onOpenFilters: () => void;
+  hasActiveFilters: boolean;
   onSelectFromCard: (id: string) => void;
   onToggleSave: (id: string) => void;
   onShowAsList: () => void;
@@ -41,6 +53,8 @@ export function PhoneMapOverlay({
   savedIds,
   filters,
   onUpdateFilters,
+  onOpenFilters,
+  hasActiveFilters,
   onSelectFromCard,
   onToggleSave,
   onShowAsList,
@@ -128,12 +142,17 @@ export function PhoneMapOverlay({
   }, [detailOpen, onCloseDetail]);
 
   const houseOnly = filters.types.length === 1 && filters.types[0] === 'House';
-  const goodPlus =
-    filters.grades.length === 2 &&
-    filters.grades.includes('excellent') &&
-    filters.grades.includes('good');
 
   const activeLayerCount = (showBusyRoads ? 1 : 0) + (showFloodZones ? 1 : 0);
+
+  const toggleGrade = (grade: GradeKey) => {
+    onUpdateFilters((prev) => ({
+      ...prev,
+      grades: prev.grades.includes(grade)
+        ? prev.grades.filter((g) => g !== grade)
+        : [...prev.grades, grade],
+    }));
+  };
 
   return (
     <>
@@ -162,6 +181,39 @@ export function PhoneMapOverlay({
         </div>
 
         <div className="map-phone-pills" role="toolbar" aria-label="Map filters and actions">
+          <div className="map-phone-score-bar" role="group" aria-label="Minimum score filter">
+            <span className="map-phone-score-label">Score</span>
+            {MIN_SCORE_OPTIONS.map((score) => {
+              const active = filters.minScore === score;
+              return (
+                <button
+                  key={score ?? 'all'}
+                  type="button"
+                  className={`map-phone-score-btn${active ? ' is-active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() =>
+                    onUpdateFilters((prev) => ({
+                      ...prev,
+                      minScore: score != null && prev.minScore === score ? null : score,
+                    }))
+                  }
+                >
+                  {score == null ? 'All' : `${score}+`}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            data-filter-trigger="true"
+            className={`map-phone-pill${hasActiveFilters ? ' is-active' : ''}`}
+            onClick={onOpenFilters}
+          >
+            <PlusIcon size={13} />
+            <span>Filter</span>
+          </button>
+
           <button
             type="button"
             className="map-phone-pill is-list"
@@ -199,20 +251,6 @@ export function PhoneMapOverlay({
             <span>House</span>
           </button>
 
-          <button
-            type="button"
-            className={`map-phone-pill${goodPlus ? ' is-active' : ''}`}
-            onClick={() =>
-              onUpdateFilters((prev) => ({
-                ...prev,
-                grades: goodPlus ? [] : ['excellent', 'good'],
-              }))
-            }
-            aria-pressed={goodPlus}
-          >
-            <span>Good+</span>
-          </button>
-
           {OC_WEST_CITIES.map((city) => {
             const active = filters.cities.includes(city);
             return (
@@ -243,7 +281,7 @@ export function PhoneMapOverlay({
             aria-label="Map layers and grade key"
           >
             <div className="map-phone-popover-head">
-              <strong>Layers and grade key</strong>
+              <strong>Layers and grade filter</strong>
               <button
                 type="button"
                 className="map-phone-popover-close"
@@ -292,27 +330,23 @@ export function PhoneMapOverlay({
               </div>
             )}
 
-            <div className="map-phone-legend" aria-label="Grade legend">
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-excellent" aria-hidden="true" />
-                Excellent
-              </span>
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-good" aria-hidden="true" />
-                Good
-              </span>
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-fair" aria-hidden="true" />
-                Fair
-              </span>
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-weak" aria-hidden="true" />
-                Weak
-              </span>
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-avoid" aria-hidden="true" />
-                Avoid
-              </span>
+            <div className="map-phone-legend" role="group" aria-label="Filter by grade">
+              {PHONE_LEGEND_GRADES.map(({ key, label }) => {
+                const active = filters.grades.includes(key);
+                const dimmed = filters.grades.length > 0 && !active;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`map-legend-btn${active ? ' is-active' : ''}${dimmed ? ' is-dimmed' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => toggleGrade(key)}
+                  >
+                    <i className={`map-legend-dot is-${key}`} aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
               <span className="map-legend-item">
                 <i className="map-legend-dot is-saved" aria-hidden="true" />
                 Saved

@@ -18,6 +18,17 @@ import {
   LayersIcon,
 } from '@/components/Icons';
 import {
+  buildGraticule,
+  buildProjection,
+  type GraticuleLines,
+  type MapProjection,
+} from '@/components/map/projection';
+import {
+  fetchRawRoadsPayload,
+  parseRoadsPayload,
+  type RoadsVectorData,
+} from '@/components/map/layers';
+import {
   buildSwipeDeck,
   formatCardFacts,
   getListingTags,
@@ -28,22 +39,122 @@ import {
 import { SwipeDetailSheet } from '@/components/swipe/SwipeDetailSheet';
 import './SwipeView.css';
 
-const DRAG_THRESHOLD_PX = 105;
+const SWIPE_EXIT_MS = 240;
+const FLICK_VELOCITY_PX_PER_MS = 0.42;
+const FLICK_MIN_DISTANCE_PX = 32;
 
-function CardArtPattern() {
+type SwipeDirection = 'save' | 'skip';
+
+interface DragSession {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastTime: number;
+  velocityX: number;
+  cardWidth: number;
+}
+
+interface CardMiniMapProps {
+  listing: GradeListing;
+  projection: MapProjection;
+  roadsData: RoadsVectorData | null;
+  graticule: GraticuleLines;
+}
+
+function CardMiniMap({ listing, projection, roadsData, graticule }: CardMiniMapProps) {
+  const hasCoords =
+    listing.lon != null &&
+    listing.lat != null &&
+    Number.isFinite(listing.lon) &&
+    Number.isFinite(listing.lat);
+
+  if (!hasCoords) {
+    return <div className="swipe-art-glow" aria-hidden="true" />;
+  }
+
+  const { x: wx, y: wy } = projection.project(listing.lon!, listing.lat!);
+  // ~1.15 miles tall by ~1.84 miles wide around the house in world coordinates
+  const viewH = Math.max(24, (1.15 / 69) * projection.scale);
+  const viewW = viewH * 1.6;
+  // Place house marker at (56% across, 44% down) so it stays clear of the score and badge
+  const vx = wx - viewW * 0.56;
+  const vy = wy - viewH * 0.44;
+  const unit = viewW / 320;
+
+  const roadsScaleX = roadsData && roadsData.w > 0 ? projection.w / roadsData.w : 1;
+  const roadsScaleY = roadsData && roadsData.h > 0 ? projection.h / roadsData.h : 1;
+
   return (
     <svg
       className="swipe-art-pattern"
-      viewBox="0 0 320 200"
+      viewBox={`${vx} ${vy} ${viewW} ${viewH}`}
       preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"
     >
-      <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-        <path d="M-10 46 H330 M-10 112 H330 M-10 162 H330" />
-        <path d="M58 -10 V210 M142 -10 V210 M236 -10 V210" />
-        <path d="M18 205 L128 84 L214 58 L328 18" strokeWidth="2.8" />
-        <circle cx="176" cy="96" r="6" fill="currentColor" stroke="none" />
-        <circle cx="176" cy="96" r="16" strokeWidth="1.6" />
+      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+        <g strokeOpacity={0.25}>
+          {graticule.vertical.map((x, idx) => (
+            <line
+              key={`cv-${idx}`}
+              x1={x}
+              y1={vy - viewH}
+              x2={x}
+              y2={vy + viewH * 2}
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          {graticule.horizontal.map((y, idx) => (
+            <line
+              key={`ch-${idx}`}
+              x1={vx - viewW}
+              y1={y}
+              x2={vx + viewW * 2}
+              y2={y}
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </g>
+
+        {roadsData && (
+          <g transform={`scale(${roadsScaleX} ${roadsScaleY})`}>
+            {roadsData.roads.minor && (
+              <path
+                d={roadsData.roads.minor}
+                strokeWidth={1.3}
+                strokeOpacity={0.55}
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
+            {roadsData.roads.major && (
+              <path
+                d={roadsData.roads.major}
+                strokeWidth={2.2}
+                strokeOpacity={0.85}
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
+            {roadsData.roads.freeway && (
+              <path
+                d={roadsData.roads.freeway}
+                strokeWidth={4.2}
+                strokeOpacity={0.95}
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
+          </g>
+        )}
+
+        <circle
+          cx={wx}
+          cy={wy}
+          r={16 * unit}
+          strokeWidth={1.8}
+          vectorEffect="non-scaling-stroke"
+        />
+        <circle cx={wx} cy={wy} r={5.5 * unit} fill="currentColor" stroke="none" />
       </g>
     </svg>
   );
@@ -52,8 +163,12 @@ function CardArtPattern() {
 interface SwipeCardProps {
   listing: GradeListing;
   layer: 'top' | 'b1' | 'b2';
+  projection: MapProjection;
+  roadsData: RoadsVectorData | null;
+  graticule: GraticuleLines;
   dragX?: number;
   isDragging?: boolean;
+  exitDirection?: SwipeDirection | null;
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
   onPointerMove?: (e: PointerEvent<HTMLElement>) => void;
   onPointerUp?: (e: PointerEvent<HTMLElement>) => void;
@@ -63,8 +178,12 @@ interface SwipeCardProps {
 function SwipeCard({
   listing,
   layer,
+  projection,
+  roadsData,
+  graticule,
   dragX = 0,
   isDragging = false,
+  exitDirection = null,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -85,27 +204,43 @@ function SwipeCard({
 
   const isTop = layer === 'top';
   const dragStyle =
-    isTop && dragX !== 0
+    isTop && !exitDirection && dragX !== 0
       ? {
           transform: `translate3d(${dragX}px, ${Math.abs(dragX) * 0.04}px, 0) rotate(${dragX * 0.04}deg)`,
         }
       : undefined;
 
-  const dragIntent =
-    isTop && dragX > 36 ? 'save' : isTop && dragX < -36 ? 'skip' : null;
+  const dragIntent: SwipeDirection | null = isTop
+    ? exitDirection ?? (dragX > 32 ? 'save' : dragX < -32 ? 'skip' : null)
+    : null;
+
+  const cardClasses = [
+    'swipe-card',
+    `is-${layer}`,
+    isDragging ? 'is-dragging' : '',
+    isTop && exitDirection ? `is-exiting is-exiting-${exitDirection}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <article
-      className={`swipe-card is-${layer}${isDragging ? ' is-dragging' : ''}`}
+      className={cardClasses}
       style={dragStyle}
       aria-hidden={!isTop}
       onPointerDown={isTop ? onPointerDown : undefined}
       onPointerMove={isTop ? onPointerMove : undefined}
       onPointerUp={isTop ? onPointerUp : undefined}
       onPointerCancel={isTop ? onPointerCancel : undefined}
+      onLostPointerCapture={isTop ? onPointerUp : undefined}
     >
       <div className={`swipe-card-art grade-art-${gKey}`}>
-        <CardArtPattern />
+        <CardMiniMap
+          listing={listing}
+          projection={projection}
+          roadsData={roadsData}
+          graticule={graticule}
+        />
 
         {badgeLabel && <span className="swipe-card-badge">{badgeLabel}</span>}
 
@@ -196,6 +331,7 @@ export function SwipeView() {
     showCompare,
     setShowCompare,
     signInPromptOpen,
+    checkAddressOpen,
   } = useAppState();
 
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -203,7 +339,43 @@ export function SwipeView() {
   const [showSkippedPanel, setShowSkippedPanel] = useState(false);
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const dragStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const [exitState, setExitState] = useState<{ id: string; direction: SwipeDirection } | null>(
+    null,
+  );
+  const [rawRoadsPayload, setRawRoadsPayload] = useState<unknown | null>(null);
+
+  const dragSessionRef = useRef<DragSession | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
+  const pendingExitRef = useRef<{
+    id: string;
+    direction: SwipeDirection;
+    nextId: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchRawRoadsPayload().then((payload) => {
+      if (active && payload) setRawRoadsPayload(payload);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current != null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, []);
+
+  const projection = useMemo(() => buildProjection(listings, null), [listings]);
+  const graticule = useMemo(() => buildGraticule(projection), [projection]);
+  const roadsData = useMemo(
+    () => (rawRoadsPayload ? parseRoadsPayload(rawRoadsPayload, projection) : null),
+    [rawRoadsPayload, projection],
+  );
 
   const deck = useMemo(
     () => buildSwipeDeck(listings, savedIds, skippedIds),
@@ -251,25 +423,54 @@ export function SwipeView() {
     }
   }, [current, detailsOpen]);
 
-  const advanceToNext = useCallback(() => {
-    setFocusedId(orderedDeck[1]?.id ?? null);
+  const flushPendingExit = useCallback(() => {
+    if (exitTimerRef.current != null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    const pending = pendingExitRef.current;
+    if (!pending) return;
+    pendingExitRef.current = null;
+    setExitState(null);
     setDragX(0);
     setIsDragging(false);
-  }, [orderedDeck]);
+    setFocusedId(pending.nextId);
+    if (pending.direction === 'save') {
+      toggleSave(pending.id);
+    } else {
+      skipListing(pending.id);
+    }
+  }, [skipListing, toggleSave]);
+
+  const triggerSwipeExit = useCallback(
+    (direction: SwipeDirection) => {
+      if (!current || pendingExitRef.current) return;
+      const targetId = current.id;
+      const nextId = orderedDeck[1]?.id ?? null;
+      dragSessionRef.current = null;
+      setDetailsOpen(false);
+      setIsDragging(false);
+      pendingExitRef.current = { id: targetId, direction, nextId };
+      setExitState({ id: targetId, direction });
+      exitTimerRef.current = window.setTimeout(() => {
+        flushPendingExit();
+      }, SWIPE_EXIT_MS);
+    },
+    [current, flushPendingExit, orderedDeck],
+  );
 
   const handleSaveCurrent = useCallback(() => {
-    if (!current) return;
-    setDetailsOpen(false);
-    advanceToNext();
-    toggleSave(current.id);
-  }, [advanceToNext, current, toggleSave]);
+    triggerSwipeExit('save');
+  }, [triggerSwipeExit]);
 
   const handleSkipCurrent = useCallback(() => {
-    if (!current) return;
-    setDetailsOpen(false);
-    advanceToNext();
-    skipListing(current.id);
-  }, [advanceToNext, current, skipListing]);
+    triggerSwipeExit('skip');
+  }, [triggerSwipeExit]);
+
+  const handleToggleDetails = useCallback(() => {
+    if (!current || pendingExitRef.current) return;
+    setDetailsOpen((prev) => !prev);
+  }, [current]);
 
   const handleCompareShortlist = useCallback(() => {
     const targetIds = savedListings.slice(0, 3).map((item) => item.id);
@@ -287,11 +488,11 @@ export function SwipeView() {
     setShowCompare(true);
   }, [compareIds, savedListings, setShowCompare, toggleCompare]);
 
-  // Keyboard shortcuts: ← skip, → save, ↑ details, Escape closes details.
+  // Keyboard shortcuts: ← skip, → save, ↑ details, ↓/Escape closes details.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (showCompare || signInPromptOpen) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (showCompare || signInPromptOpen || checkAddressOpen) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
 
       const target = event.target as HTMLElement | null;
       if (
@@ -304,7 +505,7 @@ export function SwipeView() {
         return;
       }
 
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' || (event.key === 'ArrowDown' && detailsOpen)) {
         if (detailsOpen) {
           event.preventDefault();
           setDetailsOpen(false);
@@ -320,8 +521,6 @@ export function SwipeView() {
         return;
       }
 
-      if (detailsOpen) return;
-
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
         handleSkipCurrent();
@@ -334,6 +533,7 @@ export function SwipeView() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    checkAddressOpen,
     current,
     detailsOpen,
     handleSaveCurrent,
@@ -343,39 +543,71 @@ export function SwipeView() {
   ]);
 
   const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (pendingExitRef.current) return;
     if (event.button !== 0 && event.pointerType === 'mouse') return;
-    dragStartRef.current = {
-      x: event.clientX,
-      y: event.clientY,
+    const rect = event.currentTarget.getBoundingClientRect();
+    dragSessionRef.current = {
       pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastTime: performance.now(),
+      velocityX: 0,
+      cardWidth: rect.width > 0 ? rect.width : 360,
     };
     setIsDragging(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic pointer events without active pointerId.
+    }
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLElement>) => {
-    const start = dragStartRef.current;
-    if (!start || start.pointerId !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    // Ignore predominantly vertical scrolling gestures.
-    if (Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dx) < 24) {
-      return;
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    const now = performance.now();
+    const dt = now - session.lastTime;
+    if (dt > 0) {
+      const instVx = (event.clientX - session.lastX) / dt;
+      session.velocityX = session.velocityX * 0.35 + instVx * 0.65;
+      session.lastX = event.clientX;
+      session.lastTime = now;
     }
-    setDragX(dx);
+    setDragX(event.clientX - session.startX);
   };
 
   const finishDrag = (event: PointerEvent<HTMLElement>) => {
-    const start = dragStartRef.current;
-    if (!start || start.pointerId !== event.pointerId) return;
-    const finalDx = event.clientX - start.x;
-    dragStartRef.current = null;
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    dragSessionRef.current = null;
+
+    try {
+      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Ignore pointer capture release errors.
+    }
+
+    // pointercancel can report clientX = 0 on mobile browsers; use last tracked X in that case.
+    const endX =
+      event.type === 'pointercancel' && event.clientX === 0 ? session.lastX : event.clientX;
+    const finalDx = endX - session.startX;
+    const distThreshold = Math.min(105, Math.max(58, session.cardWidth * 0.22));
+    const shouldSave =
+      finalDx >= distThreshold ||
+      (finalDx >= FLICK_MIN_DISTANCE_PX && session.velocityX >= FLICK_VELOCITY_PX_PER_MS);
+    const shouldSkip =
+      finalDx <= -distThreshold ||
+      (finalDx <= -FLICK_MIN_DISTANCE_PX && session.velocityX <= -FLICK_VELOCITY_PX_PER_MS);
+
     setIsDragging(false);
 
-    if (finalDx >= DRAG_THRESHOLD_PX) {
-      handleSaveCurrent();
-    } else if (finalDx <= -DRAG_THRESHOLD_PX) {
-      handleSkipCurrent();
+    if (shouldSave) {
+      triggerSwipeExit('save');
+    } else if (shouldSkip) {
+      triggerSwipeExit('skip');
     } else {
       setDragX(0);
     }
@@ -571,16 +803,42 @@ export function SwipeView() {
           </ul>
         </aside>
 
-        {/* Center column: Card stack + controls + keyboard hints */}
+        {/* Center column: Card stack + controls + keyboard/click shortcuts */}
         <div className="swipe-center">
-          <div className="swipe-stack" aria-live="polite">
-            {peek2 && <SwipeCard listing={peek2} layer="b2" />}
-            {peek1 && <SwipeCard listing={peek1} layer="b1" />}
+          <div
+            className={`swipe-stack${exitState ? ' is-exiting' : ''}`}
+            aria-live="polite"
+          >
+            {peek2 && (
+              <SwipeCard
+                key={peek2.id}
+                listing={peek2}
+                layer="b2"
+                projection={projection}
+                roadsData={roadsData}
+                graticule={graticule}
+              />
+            )}
+            {peek1 && (
+              <SwipeCard
+                key={peek1.id}
+                listing={peek1}
+                layer="b1"
+                projection={projection}
+                roadsData={roadsData}
+                graticule={graticule}
+              />
+            )}
             <SwipeCard
+              key={current.id}
               listing={current}
               layer="top"
+              projection={projection}
+              roadsData={roadsData}
+              graticule={graticule}
               dragX={dragX}
               isDragging={isDragging}
+              exitDirection={exitState?.id === current.id ? exitState.direction : null}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={finishDrag}
@@ -593,6 +851,7 @@ export function SwipeView() {
               type="button"
               className="swipe-btn-skip"
               onClick={handleSkipCurrent}
+              disabled={Boolean(exitState)}
               aria-label={`Skip ${current.address}`}
               title="Skip (Left arrow)"
             >
@@ -602,7 +861,9 @@ export function SwipeView() {
             <button
               type="button"
               className="swipe-btn-info"
-              onClick={() => setDetailsOpen(true)}
+              onClick={handleToggleDetails}
+              disabled={Boolean(exitState)}
+              aria-expanded={detailsOpen}
               aria-label={`Details for ${current.address}`}
               title="Details (Up arrow)"
             >
@@ -613,6 +874,7 @@ export function SwipeView() {
               type="button"
               className="swipe-btn-save"
               onClick={handleSaveCurrent}
+              disabled={Boolean(exitState)}
               aria-label={`Save ${current.address}`}
               title="Save (Right arrow)"
             >
@@ -620,9 +882,45 @@ export function SwipeView() {
             </button>
           </div>
 
-          <p className="swipe-keys" aria-hidden="true">
-            <kbd>←</kbd> skip · <kbd>→</kbd> save · <kbd>↑</kbd> details
-          </p>
+          <div className="swipe-keys" role="group" aria-label="Arrow shortcuts">
+            <button
+              type="button"
+              className="swipe-key-btn"
+              onClick={handleSkipCurrent}
+              disabled={Boolean(exitState)}
+              aria-label={`Skip ${current.address} (Left arrow)`}
+            >
+              <kbd>←</kbd>
+              <span>skip</span>
+            </button>
+            <span className="swipe-keys-dot" aria-hidden="true">
+              ·
+            </span>
+            <button
+              type="button"
+              className="swipe-key-btn"
+              onClick={handleSaveCurrent}
+              disabled={Boolean(exitState)}
+              aria-label={`Save ${current.address} (Right arrow)`}
+            >
+              <kbd>→</kbd>
+              <span>save</span>
+            </button>
+            <span className="swipe-keys-dot" aria-hidden="true">
+              ·
+            </span>
+            <button
+              type="button"
+              className={`swipe-key-btn${detailsOpen ? ' is-active' : ''}`}
+              onClick={handleToggleDetails}
+              disabled={Boolean(exitState)}
+              aria-expanded={detailsOpen}
+              aria-label={`Details for ${current.address} (Up arrow)`}
+            >
+              <kbd>↑</kbd>
+              <span>details</span>
+            </button>
+          </div>
         </div>
 
         {/* Right column: Your shortlist + Why <score>? (desktop) */}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppState } from '@/context/AppStateContext';
+import type { GradeKey } from '@/types/listing';
 import { filterAndSortListings } from '@/lib/filter';
 import { gradeKey } from '@/lib/format';
 import { DetailPanel } from '@/components/DetailPanel';
@@ -8,6 +9,7 @@ import {
   CORE_OC_CITIES,
   formatGradeFilterLabel,
   formatPriceRangeToken,
+  MIN_SCORE_OPTIONS,
 } from '@/components/allhomes/plainText';
 import {
   AlertTriangleIcon,
@@ -45,6 +47,14 @@ const ZOOM_STEP = 1.45;
 
 const DESKTOP_PADDING: ViewportPadding = { top: 68, right: 64, bottom: 82, left: 32 };
 const PHONE_PADDING: ViewportPadding = { top: 128, right: 56, bottom: 162, left: 20 };
+
+const LEGEND_GRADES: ReadonlyArray<{ key: GradeKey; label: string }> = [
+  { key: 'excellent', label: 'Excellent' },
+  { key: 'good', label: 'Good' },
+  { key: 'fair', label: 'Fair' },
+  { key: 'weak', label: 'Weak' },
+  { key: 'avoid', label: 'Avoid' },
+];
 
 function useIsPhone(): boolean {
   const [isPhone, setIsPhone] = useState<boolean>(() => {
@@ -450,8 +460,22 @@ export function MapView() {
     return tokens;
   }, [filters, setFilters]);
 
+  const toggleGradeFilter = useCallback(
+    (grade: GradeKey) => {
+      setFilters((prev) => ({
+        ...prev,
+        grades: prev.grades.includes(grade)
+          ? prev.grades.filter((g) => g !== grade)
+          : [...prev.grades, grade],
+      }));
+    },
+    [setFilters],
+  );
+
   const hasActiveFilters =
-    activeTokens.length > 0 || filters.searchQuery.trim().length > 0;
+    activeTokens.length > 0 ||
+    filters.minScore != null ||
+    filters.searchQuery.trim().length > 0;
 
   const isDefaultView =
     Math.abs(camera.zoom - defaultZoom) < 0.02 &&
@@ -462,6 +486,29 @@ export function MapView() {
     <section className="map-view" aria-label="Map view">
       <div className="map-stage">
         <div className="map-desktop-toolbar">
+          <div className="map-score-bar" role="group" aria-label="Minimum score filter">
+            <span className="map-score-label">Score</span>
+            {MIN_SCORE_OPTIONS.map((score) => {
+              const active = filters.minScore === score;
+              return (
+                <button
+                  key={score ?? 'all'}
+                  type="button"
+                  className={`map-score-pill${active ? ' is-active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      minScore: score != null && prev.minScore === score ? null : score,
+                    }))
+                  }
+                >
+                  {score == null ? 'All' : `${score}+`}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="all-homes-filters-anchor">
             <div className="all-homes-filters">
               {activeTokens.map((tok) => (
@@ -480,6 +527,7 @@ export function MapView() {
 
               <button
                 type="button"
+                data-filter-trigger="true"
                 className={`all-homes-add-filter${filterOpen ? ' is-open' : ''}`}
                 onClick={() => setFilterOpen((prev) => !prev)}
                 aria-expanded={filterOpen}
@@ -645,27 +693,24 @@ export function MapView() {
               </button>
             </div>
 
-            <div className="map-legend" aria-label="Grade legend">
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-excellent" aria-hidden="true" />
-                Excellent
-              </span>
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-good" aria-hidden="true" />
-                Good
-              </span>
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-fair" aria-hidden="true" />
-                Fair
-              </span>
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-weak" aria-hidden="true" />
-                Weak
-              </span>
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-avoid" aria-hidden="true" />
-                Avoid
-              </span>
+            <div className="map-legend" role="group" aria-label="Filter by grade">
+              {LEGEND_GRADES.map(({ key, label }) => {
+                const active = filters.grades.includes(key);
+                const dimmed = filters.grades.length > 0 && !active;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`map-legend-btn${active ? ' is-active' : ''}${dimmed ? ' is-dimmed' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => toggleGradeFilter(key)}
+                    title={`Filter by ${label}`}
+                  >
+                    <i className={`map-legend-dot is-${key}`} aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
               <span className="map-legend-item">
                 <i className="map-legend-dot is-saved" aria-hidden="true" />
                 Saved
@@ -681,6 +726,8 @@ export function MapView() {
             savedIds={savedIds}
             filters={filters}
             onUpdateFilters={setFilters}
+            onOpenFilters={() => setFilterOpen(true)}
+            hasActiveFilters={hasActiveFilters}
             onSelectFromCard={handleSelectFromCard}
             onToggleSave={toggleSave}
             onShowAsList={handleShowAsList}

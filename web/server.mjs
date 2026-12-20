@@ -9,6 +9,16 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+try {
+  process.loadEnvFile?.(path.join(__dirname, '.env'));
+} catch (err) {
+  if (err?.code !== 'ENOENT') throw err;
+}
+try {
+  process.loadEnvFile?.(path.resolve(__dirname, '..', '.env'));
+} catch (err) {
+  if (err?.code !== 'ENOENT') throw err;
+}
 const DIST_DIR = path.resolve(__dirname, 'dist');
 
 const PORT = Number(process.env.PORT || 8080);
@@ -33,6 +43,12 @@ const MAX_JSON_BODY_BYTES = 8 * 1024;
 const HIGH_RISK_FLOOD_ZONES = new Set(['A', 'AE', 'AO', 'AH', 'V', 'VE']);
 const VALID_REFRESH_MODES = new Set(['active', 'sold', 'all']);
 const RUN_ID_PATTERN = /^[a-zA-Z0-9_-]{3,120}$/;
+const PLACE_ID_PATTERN = /^[A-Za-z0-9_-]{1,256}$/;
+const SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
+const GMP_SOLUTION_ID = 'gmp_git_agentskills_v1';
+const PLACES_RATE_WINDOW_MS = 60 * 1000;
+const PLACES_RATE_MAX_PER_IP = 60;
+const placesRateByIp = new Map();
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -702,6 +718,264 @@ async function handleRefreshUsage(req, res) {
   }
 }
 
+function checkPlacesRateLimit(req, res) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = forwarded || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+
+  if (placesRateByIp.size > 500) {
+    for (const [k, entry] of placesRateByIp) {
+      if (now >= entry.resetAt) placesRateByIp.delete(k);
+    }
+  }
+
+  let bucketEntry = placesRateByIp.get(ip);
+  if (!bucketEntry || now >= bucketEntry.resetAt) {
+    bucketEntry = { count: 0, resetAt: now + PLACES_RATE_WINDOW_MS };
+    placesRateByIp.set(ip, bucketEntry);
+  }
+  bucketEntry.count += 1;
+
+  if (bucketEntry.count > PLACES_RATE_MAX_PER_IP) {
+    sendJson(res, 429, {
+      error: 'Too many address search requests. Wait a moment and try again.',
+    });
+    return false;
+  }
+  return true;
+}
+
+function extractStructuredPlaceAddress(data) {
+  const components = Array.isArray(data?.addressComponents) ? data.addressComponents : [];
+  const findComp = (type, useShort = false) => {
+    const match = components.find(
+      (c) => Array.isArray(c?.types) && c.types.includes(type),
+    );
+    if (!match) return '';
+    const val = useShort
+      ? (match.shortText ?? match.longText ?? '')
+      : (match.longText ?? match.shortText ?? '');
+    return typeof val === 'string' ? val.trim() : '';
+  };
+
+  const streetNumber = findComp('street_number', true);
+  const route = findComp('route', true) || findComp('route', false);
+  const subpremise = findComp('subpremise', true);
+  const city =
+    findComp('locality', false) ||
+    findComp('sublocality_level_1', false) ||
+    findComp('postal_town', false) ||
+    findComp('administrative_area_level_3', false);
+  const state = findComp('administrative_area_level_1', true) || 'CA';
+  const rawZip = findComp('postal_code', true);
+  const zipMatch = rawZip.match(/\b(\d{5})\b/);
+  const zip = zipMatch ? zipMatch[1] : '';
+
+  let street = [streetNumber, route].filter(Boolean).join(' ').trim();
+  if (subpremise && street) {
+    street = `${street} #${subpremise.replace(/^#/, '')}`;
+  }
+
+  const formattedAddress =
+    typeof data?.formattedAddress === 'string' ? data.formattedAddress.trim() : '';
+  if (!street && formattedAddress) {
+    street = formattedAddress.split(',')[0]?.trim() || '';
+  }
+
+  const rentcastAddress =
+    street && city
+      ? zip
+        ? `${street}, ${city}, ${state} ${zip}`
+        : `${street}, ${city}, ${state}`
+      : formattedAddress.replace(/,\s*USA$/i, '').trim();
+
+  return {
+    street,
+    city,
+    state,
+    zip,
+    formattedAddress,
+    rentcastAddress,
+  };
+}
+
+async function handlePlacesAutocomplete(req, res) {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' });
+    return;
+  }
+  if (!checkPlacesRateLimit(req, res)) return;
+
+  const apiKey = String(process.env.GOOGLE_MAPS_API_KEY || '').trim();
+  if (!apiKey) {
+    sendJson(res, 503, {
+      error:
+        'Google Maps Places Autocomplete is not configured yet (missing GOOGLE_MAPS_API_KEY on server).',
+      code: 'MAPS_KEY_MISSING',
+    });
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, err.statusCode || 400, { error: err.message || 'Bad request' });
+    return;
+  }
+
+  const input = typeof body.input === 'string' ? body.input.trim() : '';
+  if (input.length < 2 || input.length > 200) {
+    sendJson(res, 400, { error: 'input (2-200 chars) is required.' });
+    return;
+  }
+
+  const sessionToken =
+    typeof body.sessionToken === 'string' && SESSION_TOKEN_PATTERN.test(body.sessionToken)
+      ? body.sessionToken
+      : undefined;
+
+  const upstreamBody = {
+    input,
+    includedRegionCodes: ['us'],
+    includedPrimaryTypes: ['street_address', 'premise', 'subpremise', 'route'],
+    locationBias: {
+      circle: {
+        center: { latitude: 33.74, longitude: -117.98 },
+        radius: 45000.0,
+      },
+    },
+    languageCode: 'en',
+    regionCode: 'us',
+    ...(sessionToken ? { sessionToken } : {}),
+  };
+
+  try {
+    const upstream = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-Maps-Solution-ID': GMP_SOLUTION_ID,
+        'X-Goog-FieldMask':
+          'suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat.mainText.text,suggestions.placePrediction.structuredFormat.secondaryText.text',
+      },
+      body: JSON.stringify(upstreamBody),
+    });
+
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const msg = data?.error?.message || `Google Places API error (${upstream.status}).`;
+      sendJson(res, upstream.status, { error: msg });
+      return;
+    }
+
+    const rawSuggestions = Array.isArray(data?.suggestions) ? data.suggestions : [];
+    const suggestions = [];
+    for (const item of rawSuggestions) {
+      const pred = item?.placePrediction;
+      const placeId = typeof pred?.placeId === 'string' ? pred.placeId.trim() : '';
+      const fullText = typeof pred?.text?.text === 'string' ? pred.text.text.trim() : '';
+      if (!placeId || !PLACE_ID_PATTERN.test(placeId) || !fullText) continue;
+      const mainText =
+        typeof pred?.structuredFormat?.mainText?.text === 'string'
+          ? pred.structuredFormat.mainText.text.trim()
+          : fullText.split(',')[0]?.trim() || fullText;
+      const secondaryText =
+        typeof pred?.structuredFormat?.secondaryText?.text === 'string'
+          ? pred.structuredFormat.secondaryText.text.trim().replace(/,\s*USA$/i, '')
+          : fullText.split(',').slice(1).join(',').trim().replace(/,?\s*USA$/i, '');
+      suggestions.push({
+        placeId,
+        fullText: fullText.replace(/,\s*USA$/i, ''),
+        mainText,
+        secondaryText,
+      });
+    }
+
+    sendJson(res, 200, { suggestions });
+  } catch (err) {
+    console.error('[api/places/autocomplete] fetch error:', err?.message || err);
+    sendJson(res, 502, { error: 'Failed to reach Google Places API.' });
+  }
+}
+
+async function handlePlaceDetails(req, res, url, rawPlaceId) {
+  if (req.method !== 'GET') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET' });
+    return;
+  }
+  if (!checkPlacesRateLimit(req, res)) return;
+
+  const apiKey = String(process.env.GOOGLE_MAPS_API_KEY || '').trim();
+  if (!apiKey) {
+    sendJson(res, 503, {
+      error:
+        'Google Maps Places API is not configured yet (missing GOOGLE_MAPS_API_KEY on server).',
+      code: 'MAPS_KEY_MISSING',
+    });
+    return;
+  }
+
+  let decodedId = '';
+  try {
+    decodedId = decodeURIComponent(rawPlaceId).replace(/^places\//, '').trim();
+  } catch {
+    decodedId = '';
+  }
+  if (!PLACE_ID_PATTERN.test(decodedId)) {
+    sendJson(res, 400, { error: 'Invalid placeId.' });
+    return;
+  }
+
+  const upstreamUrl = new URL(
+    `https://places.googleapis.com/v1/places/${encodeURIComponent(decodedId)}`,
+  );
+  upstreamUrl.searchParams.set('languageCode', 'en');
+  upstreamUrl.searchParams.set('regionCode', 'us');
+  const sessionToken = url.searchParams.get('sessionToken') || '';
+  if (sessionToken && SESSION_TOKEN_PATTERN.test(sessionToken)) {
+    upstreamUrl.searchParams.set('sessionToken', sessionToken);
+  }
+
+  try {
+    const upstream = await fetch(upstreamUrl.toString(), {
+      method: 'GET',
+      headers: {
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-Maps-Solution-ID': GMP_SOLUTION_ID,
+        // Strictly Place Details Essentials SKU fields
+        'X-Goog-FieldMask':
+          'id,formattedAddress,shortFormattedAddress,addressComponents,location',
+      },
+    });
+
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const msg = data?.error?.message || `Google Place Details error (${upstream.status}).`;
+      sendJson(res, upstream.status, { error: msg });
+      return;
+    }
+
+    const parsed = extractStructuredPlaceAddress(data);
+    const lat = data?.location?.latitude;
+    const lng = data?.location?.longitude;
+    const location =
+      typeof lat === 'number' && Number.isFinite(lat) && typeof lng === 'number' && Number.isFinite(lng)
+        ? { lat, lng }
+        : null;
+
+    sendJson(res, 200, {
+      id: typeof data?.id === 'string' ? data.id : decodedId,
+      ...parsed,
+      location,
+    });
+  } catch (err) {
+    console.error('[api/places/:placeId] fetch error:', err?.message || err);
+    sendJson(res, 502, { error: 'Failed to reach Google Place Details API.' });
+  }
+}
+
 async function serveStaticFile(req, res, filePath, cacheControl) {
   const data = await fs.readFile(filePath);
   const ext = path.extname(filePath).toLowerCase();
@@ -820,6 +1094,17 @@ const server = http.createServer(async (req, res) => {
         console.error('[api/map/flood.json] GCS load error:', err?.message || err);
         sendJson(res, 503, { error: 'Flood map layer temporarily unavailable' });
       }
+      return;
+    }
+
+    if (pathname === '/api/places/autocomplete') {
+      await handlePlacesAutocomplete(req, res);
+      return;
+    }
+
+    if (pathname.startsWith('/api/places/')) {
+      const rawPlaceId = pathname.slice('/api/places/'.length);
+      await handlePlaceDetails(req, res, url, rawPlaceId);
       return;
     }
 

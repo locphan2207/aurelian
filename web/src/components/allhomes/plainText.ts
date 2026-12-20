@@ -337,13 +337,15 @@ export function formatGradeFilterLabel(key: FilterState['grades'][number]): stri
   }
 }
 
+export const MIN_SCORE_OPTIONS: readonly (number | null)[] = [null, 55, 70, 80, 85];
+
 export function buildTableFooterText(params: {
   shown: number;
   allListings: GradeListing[];
   filters: FilterState;
   sortBy: SortOption;
   mapViewActive: boolean;
-}): string {
+ }): string {
   const { shown, allListings, filters, sortBy, mapViewActive } = params;
   const totalGraded = allListings.filter((item) => item.score != null).length;
 
@@ -363,10 +365,10 @@ export function buildTableFooterText(params: {
 
   const mapScope = mapViewActive ? ' in map view' : '';
 
-  const totalDenominator =
-    filters.includeUnscored && !filters.grades.length ? allListings.length : totalGraded;
-  const baseWord =
-    filters.includeUnscored && !filters.grades.length ? 'active' : 'graded';
+  const includesUnscored =
+    filters.includeUnscored && !filters.grades.length && filters.minScore == null;
+  const totalDenominator = includesUnscored ? allListings.length : totalGraded;
+  const baseWord = includesUnscored ? 'active' : 'graded';
 
   const sortText = sortOptionMeta(sortBy).footerLabel;
 

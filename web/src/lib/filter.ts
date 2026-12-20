@@ -56,6 +56,10 @@ export function filterAndSortListings(
       if (yard == null || yard < filters.minFreeYard) return false;
     }
 
+    if (filters.minScore != null) {
+      if (item.score == null || item.score < filters.minScore) return false;
+    }
+
     if (filters.grades.length > 0) {
       const key = gradeKey(item.score);
       if (!filters.grades.includes(key)) return false;

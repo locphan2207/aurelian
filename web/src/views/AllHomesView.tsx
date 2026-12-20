@@ -174,6 +174,14 @@ export function AllHomesView() {
       });
     }
 
+    if (filters.minScore != null) {
+      tokens.push({
+        id: 'min-score',
+        label: `Score ${filters.minScore}+`,
+        onRemove: () => setFilters((prev) => ({ ...prev, minScore: null })),
+      });
+    }
+
     for (const grade of filters.grades) {
       tokens.push({
         id: `grade-${grade}`,

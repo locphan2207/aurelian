@@ -121,13 +121,14 @@ export function findMatchingListings(
 export interface ParsedAddressParts {
   street: string;
   city: string;
+  state: string;
   isOtherCity: boolean;
   zip: string;
 }
 
 /**
  * Splits a full comma-separated address like "13631 Sutter Dr, Westminster, CA 92683"
- * into structured street, city, and optional 5-digit ZIP fields.
+ * into structured street, city, state, and optional 5-digit ZIP fields.
  */
 export function parseStructuredAddress(raw: string): ParsedAddressParts | null {
   if (!raw.includes(',')) return null;
@@ -139,6 +140,7 @@ export function parseStructuredAddress(raw: string): ParsedAddressParts | null {
 
   const street = parts[0];
   let city = '';
+  let state = 'CA';
   let zip = '';
 
   const tail = parts.slice(1).join(', ');
@@ -147,9 +149,17 @@ export function parseStructuredAddress(raw: string): ParsedAddressParts | null {
     zip = zipMatch[1];
   }
 
+  const stateMatch = tail.match(/\b(California|[A-Z]{2})\b/);
+  if (stateMatch) {
+    const token = stateMatch[1].toUpperCase();
+    if (token === 'CALIFORNIA') state = 'CA';
+    else if (token !== 'US') state = token;
+  }
+
   // Second segment is usually the city (sometimes "Westminster CA 92683").
   const rawCity = parts[1]
-    .replace(/\b(?:CA|California)\b/i, '')
+    .replace(/\b(?:CA|California|USA)\b/gi, '')
+    .replace(/\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/, '')
     .replace(/\b\d{5}(?:-\d{4})?\b/, '')
     .trim();
 
@@ -158,19 +168,25 @@ export function parseStructuredAddress(raw: string): ParsedAddressParts | null {
       (c) => c.toLowerCase() === rawCity.toLowerCase(),
     );
     if (matchedCore) {
-      return { street, city: matchedCore, isOtherCity: false, zip };
+      return { street, city: matchedCore, state, isOtherCity: false, zip };
     }
     city = rawCity;
-    return { street, city, isOtherCity: true, zip };
+    return { street, city, state, isOtherCity: true, zip };
   }
 
-  return { street, city, isOtherCity: false, zip };
+  return { street, city, state, isOtherCity: false, zip };
 }
 
-export function formatFullOcAddress(street: string, city: string, zip: string): string {
+export function formatFullOcAddress(
+  street: string,
+  city: string,
+  zip: string,
+  state = 'CA',
+): string {
   const s = street.trim();
   const c = city.trim();
+  const st = (state || 'CA').trim().toUpperCase();
   const z = zip.trim();
   if (!s || !c) return '';
-  return z ? `${s}, ${c}, CA ${z}` : `${s}, ${c}, CA`;
+  return z ? `${s}, ${c}, ${st} ${z}` : `${s}, ${c}, ${st}`;
 }

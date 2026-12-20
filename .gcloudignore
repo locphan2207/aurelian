@@ -1,0 +1,13 @@
+.git/
+.env*
+.venv/
+venv/
+__pycache__/
+*.pyc
+data/
+geo/
+out/
+archive/
+page/node_modules/
+web/node_modules/
+web/dist/

@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { FilterState, GradeKey } from '@/types/listing';
 import { CloseIcon, SearchIcon } from '@/components/Icons';
-import { formatGradeFilterLabel } from '@/components/allhomes/plainText';
+import { formatGradeFilterLabel, MIN_SCORE_OPTIONS } from '@/components/allhomes/plainText';
 import './FilterPopover.css';
 
 export interface FilterPopoverProps {
@@ -285,6 +285,26 @@ export function FilterPopover({
                     onClick={() => setFilters((prev) => ({ ...prev, minFreeYard: yard }))}
                   >
                     {yard == null ? 'Any' : `${yard.toLocaleString('en-US')}+`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="filter-section">
+            <span className="filter-label">Minimum score</span>
+            <div className="filter-pills">
+              {MIN_SCORE_OPTIONS.map((score) => {
+                const active = filters.minScore === score;
+                return (
+                  <button
+                    key={score ?? 'all'}
+                    type="button"
+                    className={`filter-pill${active ? ' is-active' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => setFilters((prev) => ({ ...prev, minScore: score }))}
+                  >
+                    {score == null ? 'All' : `${score}+`}
                   </button>
                 );
               })}

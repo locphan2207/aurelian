@@ -36,7 +36,7 @@ python3 page/preview.py && (cd page && npm i && node run.js)   # render the page
 - Automated data pipeline: config-driven markets in `config/markets.json` (`oc-west`), RentCast free API fetcher in `tools/fetch_rentcast.py` (50 calls/mo cap), Cloud Run Job entrypoint `tools/run_job.py` + `Dockerfile`.
 - Google Cloud project: `aurelian-house-grader` (region `us-west1`, Firestore Native DB `(default)`, GCS bucket `gs://aurelian-house-grader-data`).
 - Firebase config is in `firebase-applet-config.json` (Google Sign-In enabled; `firestore.rules` deployed: `grades`/`listings`/`runs` public read-only, `sold_comps` backend-only, `users/{uid}/saved` & `skipped` owner-only).
-- Web app (`aurelian-web`, Cloud Run `us-west1`): Design H React + Vite + TypeScript frontend in `web/`, served by `web/server.mjs` (`Dockerfile.web`, `cloudbuild.web.yaml`). Live URL: https://aurelian-oc.cloud.run. Endpoints: `/api/health`, `/api/map/roads.json`, `/api/map/flood.json`, and auth-protected `POST /api/refresh`.
+- Web app (`aurelian-web`, Cloud Run `us-west1`): Design H React + Vite + TypeScript frontend in `web/`, served by `web/server.mjs` (`Dockerfile.web`, `cloudbuild.web.yaml`). Live URL: https://aurelian.cloud.run. Endpoints: `/api/health`, `/api/map/roads.json`, `/api/map/flood.json`, `/api/places/autocomplete`, `/api/places/:placeId`, and auth-protected `POST /api/refresh`.
 - GitHub's integration here can't create repositories; the owner creates them.
 
 ## Reference docs

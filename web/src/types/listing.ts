@@ -91,6 +91,7 @@ export interface FilterState {
   maxPrice: number | null;
   minBeds: number | null;
   minFreeYard: number | null;
+  minScore: number | null;
   grades: GradeKey[];
   includeUnscored: boolean;
   hideBusyRoad: boolean;
@@ -106,6 +107,7 @@ export const DEFAULT_FILTERS: FilterState = {
   maxPrice: null,
   minBeds: null,
   minFreeYard: null,
+  minScore: null,
   grades: [],
   includeUnscored: true,
   hideBusyRoad: false,
