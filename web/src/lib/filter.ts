@@ -1,0 +1,115 @@
+import type { FilterState, GradeListing, SortOption } from '@/types/listing';
+import { computeFreeYard, gradeKey, vsEstimatePct } from '@/lib/format';
+
+export function sortListingsDefault(listings: GradeListing[]): GradeListing[] {
+  return [...listings].sort((a, b) => {
+    const aUnscored = a.score == null ? 1 : 0;
+    const bUnscored = b.score == null ? 1 : 0;
+    if (aUnscored !== bUnscored) return aUnscored - bUnscored;
+    const scoreDiff = (b.score ?? -1) - (a.score ?? -1);
+    if (scoreDiff !== 0) return scoreDiff;
+    return (a.asking ?? Number.MAX_SAFE_INTEGER) - (b.asking ?? Number.MAX_SAFE_INTEGER);
+  });
+}
+
+export function isHighFloodZone(flood: string | null | undefined): boolean {
+  if (!flood) return false;
+  const f = flood.trim().toUpperCase();
+  return f.startsWith('A') || f.startsWith('V');
+}
+
+export function filterAndSortListings(
+  listings: GradeListing[],
+  filters: FilterState,
+  sortBy: SortOption,
+  mapViewIds: Set<string> | null,
+): GradeListing[] {
+  const q = filters.searchQuery.trim().toLowerCase();
+
+  const filtered = listings.filter((item) => {
+    if (mapViewIds && !mapViewIds.has(item.id)) return false;
+
+    if (!filters.includeUnscored && item.score == null) return false;
+
+    if (filters.cities.length > 0 && !filters.cities.includes(item.city)) {
+      return false;
+    }
+
+    if (filters.types.length > 0 && !filters.types.includes(item.type)) {
+      return false;
+    }
+
+    if (filters.minPrice != null && item.asking < filters.minPrice) {
+      return false;
+    }
+
+    if (filters.maxPrice != null && item.asking > filters.maxPrice) {
+      return false;
+    }
+
+    if (filters.minBeds != null && (item.beds == null || item.beds < filters.minBeds)) {
+      return false;
+    }
+
+    if (filters.minFreeYard != null) {
+      const yard = computeFreeYard(item);
+      if (yard == null || yard < filters.minFreeYard) return false;
+    }
+
+    if (filters.grades.length > 0) {
+      const key = gradeKey(item.score);
+      if (!filters.grades.includes(key)) return false;
+    }
+
+    if (filters.hideBusyRoad && item.busy_ft != null && item.busy_ft <= 300) {
+      return false;
+    }
+
+    if (filters.hideFlood && isHighFloodZone(item.flood)) {
+      return false;
+    }
+
+    if (filters.hideTooCheap && item.too_cheap) {
+      return false;
+    }
+
+    if (q) {
+      const hay = `${item.address} ${item.city} ${item.zip ?? ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+
+    return true;
+  });
+
+  return [...filtered].sort((a, b) => {
+    switch (sortBy) {
+      case 'score_desc': {
+        const aNone = a.score == null ? 1 : 0;
+        const bNone = b.score == null ? 1 : 0;
+        if (aNone !== bNone) return aNone - bNone;
+        const diff = (b.score ?? -1) - (a.score ?? -1);
+        return diff !== 0 ? diff : a.asking - b.asking;
+      }
+      case 'price_asc':
+        return a.asking - b.asking;
+      case 'price_desc':
+        return b.asking - a.asking;
+      case 'under_desc': {
+        const aVs = vsEstimatePct(a.asking, a.estimate)?.signedPct ?? -999;
+        const bVs = vsEstimatePct(b.asking, b.estimate)?.signedPct ?? -999;
+        return bVs - aVs;
+      }
+      case 'yard_desc': {
+        const aYard = computeFreeYard(a) ?? -1;
+        const bYard = computeFreeYard(b) ?? -1;
+        return bYard - aYard;
+      }
+      case 'newest': {
+        const aDays = a.days_listed ?? Number.MAX_SAFE_INTEGER;
+        const bDays = b.days_listed ?? Number.MAX_SAFE_INTEGER;
+        if (aDays !== bDays) return aDays - bDays;
+        return (b.first_seen_at ?? '').localeCompare(a.first_seen_at ?? '');
+      }
+    }
+  });
+}

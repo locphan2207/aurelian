@@ -1,0 +1,88 @@
+.map-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--space-8);
+  align-items: stretch;
+}
+
+.map-stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.map-frame {
+  flex: 1;
+  min-height: var(--card-height);
+  border-radius: var(--radius-frame);
+  background-color: var(--map);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-10);
+}
+
+.map-stub-body {
+  max-width: var(--card-width);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.map-stub-icon {
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: var(--radius-pill);
+  background-color: var(--raised-3);
+  color: var(--action-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-stub-body h1 {
+  font-size: var(--text-address-dp);
+  font-weight: var(--weight-black);
+  letter-spacing: var(--tracking-display);
+}
+
+.map-stub-body p {
+  font-size: var(--text-body);
+  color: var(--text-soft);
+}
+
+.map-stub-btn {
+  min-height: var(--tap);
+  padding: 0 var(--space-7);
+  border-radius: var(--radius-pill);
+  background-color: var(--overlay);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semi);
+}
+
+.map-detail-slot {
+  display: flex;
+  align-items: stretch;
+}
+
+@media (max-width: 899px) {
+  .map-view {
+    flex-direction: column;
+  }
+
+  .map-frame {
+    min-height: calc(100vh - var(--tabbar-height));
+    border-radius: 0;
+    border: 0;
+  }
+
+  .map-detail-slot {
+    display: none;
+  }
+}
