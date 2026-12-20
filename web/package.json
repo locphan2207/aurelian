@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "start": "node server.mjs"
   },
   "dependencies": {
+    "@google-cloud/storage": "^9.1.0",
     "firebase": "^11.1.0",
+    "firebase-admin": "^14.7.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

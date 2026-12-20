@@ -3,7 +3,19 @@ import { useAppState } from '@/context/AppStateContext';
 import { filterAndSortListings } from '@/lib/filter';
 import { gradeKey } from '@/lib/format';
 import { DetailPanel } from '@/components/DetailPanel';
-import { AlertTriangleIcon, MinusIcon, PlusIcon } from '@/components/Icons';
+import { FilterPopover } from '@/components/allhomes/FilterPopover';
+import {
+  CORE_OC_CITIES,
+  formatGradeFilterLabel,
+  formatPriceRangeToken,
+} from '@/components/allhomes/plainText';
+import {
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  CloseIcon,
+  MinusIcon,
+  PlusIcon,
+} from '@/components/Icons';
 import { FloodIcon, ResetViewIcon, RoadIcon } from '@/components/map/MapIcons';
 import { MapCanvas, type PlottedListing } from '@/components/map/MapCanvas';
 import { PhoneMapOverlay } from '@/components/map/PhoneMapOverlay';
@@ -18,12 +30,12 @@ import {
   type ViewportPadding,
 } from '@/components/map/projection';
 import {
-  fetchFloodLayer,
-  fetchRoadsLayer,
+  fetchRawFloodPayload,
+  fetchRawRoadsPayload,
   isBusyRoadListing,
   isFloodOrTsunamiListing,
-  type FloodVectorData,
-  type RoadsVectorData,
+  parseFloodPayload,
+  parseRoadsPayload,
 } from '@/components/map/layers';
 import './MapView.css';
 
@@ -55,6 +67,7 @@ function useIsPhone(): boolean {
 export function MapView() {
   const {
     listings,
+    newTodayListings,
     loading,
     error,
     firebaseConfigured,
@@ -71,20 +84,20 @@ export function MapView() {
   } = useAppState();
 
   const isPhone = useIsPhone();
+  const defaultZoom = isPhone ? 1.45 : 1;
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState<{ width: number; height: number }>(() => ({
     width: isPhone ? 390 : 900,
     height: isPhone ? 766 : 720,
   }));
 
+  const [filterOpen, setFilterOpen] = useState(false);
   const [showBusyRoads, setShowBusyRoads] = useState(false);
   const [showFloodZones, setShowFloodZones] = useState(false);
-  const [roadsData, setRoadsData] = useState<RoadsVectorData | null>(null);
-  const [floodData, setFloodData] = useState<FloodVectorData | null>(null);
+  const [rawRoadsPayload, setRawRoadsPayload] = useState<unknown | null>(null);
+  const [rawFloodPayload, setRawFloodPayload] = useState<unknown | null>(null);
   const [phoneDetailOpen, setPhoneDetailOpen] = useState(false);
 
-  const roadsAttemptedRef = useRef(false);
-  const floodAttemptedRef = useRef(false);
   const userMovedCameraRef = useRef(false);
   const animFrameRef = useRef<number | null>(null);
 
@@ -117,10 +130,17 @@ export function MapView() {
     [listings, filters, sortBy],
   );
 
-  // Build stable projection from all active listings (or explicit roads.json bbox).
-  const projection = useMemo(
-    () => buildProjection(listings, roadsData?.bbox ?? null),
-    [listings, roadsData?.bbox],
+  // Build stable projection from all active listings.
+  const projection = useMemo(() => buildProjection(listings, null), [listings]);
+
+  const roadsData = useMemo(
+    () => (rawRoadsPayload ? parseRoadsPayload(rawRoadsPayload, projection) : null),
+    [rawRoadsPayload, projection],
+  );
+
+  const floodData = useMemo(
+    () => (rawFloodPayload ? parseFloodPayload(rawFloodPayload, projection) : null),
+    [rawFloodPayload, projection],
   );
 
   const cityLabels = useMemo(
@@ -133,36 +153,37 @@ export function MapView() {
   const [camera, setCamera] = useState<MapCamera>(() => ({
     cx: projection.w / 2,
     cy: projection.h / 2,
-    zoom: 1,
+    zoom: defaultZoom,
   }));
 
   // Keep initial camera centered on the listings extent when data finishes loading.
   useEffect(() => {
     if (userMovedCameraRef.current) return;
-    setCamera({ cx: projection.w / 2, cy: projection.h / 2, zoom: 1 });
-  }, [projection.w, projection.h]);
+    setCamera({ cx: projection.w / 2, cy: projection.h / 2, zoom: defaultZoom });
+  }, [projection.w, projection.h, defaultZoom]);
 
   // Fetch optional roads.json once on mount so subtle streets render when served by backend (#14).
   useEffect(() => {
-    if (roadsAttemptedRef.current) return;
-    roadsAttemptedRef.current = true;
-    const controller = new AbortController();
-    void fetchRoadsLayer(projection, controller.signal).then((data) => {
-      if (data) setRoadsData(data);
+    let active = true;
+    void fetchRawRoadsPayload().then((payload) => {
+      if (active && payload) setRawRoadsPayload(payload);
     });
-    return () => controller.abort();
-  }, [projection]);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Fetch optional flood.json lazily when Flood zones layer is turned on.
   useEffect(() => {
-    if (!showFloodZones || floodAttemptedRef.current) return;
-    floodAttemptedRef.current = true;
-    const controller = new AbortController();
-    void fetchFloodLayer(projection, controller.signal).then((data) => {
-      if (data) setFloodData(data);
+    if (!showFloodZones || rawFloodPayload) return;
+    let active = true;
+    void fetchRawFloodPayload().then((payload) => {
+      if (active && payload) setRawFloodPayload(payload);
     });
-    return () => controller.abort();
-  }, [showFloodZones, projection]);
+    return () => {
+      active = false;
+    };
+  }, [showFloodZones, rawFloodPayload]);
 
   const cancelAnimation = useCallback(() => {
     if (animFrameRef.current != null) {
@@ -297,8 +318,8 @@ export function MapView() {
   const handleResetView = useCallback(() => {
     cancelAnimation();
     userMovedCameraRef.current = false;
-    setCamera({ cx: projection.w / 2, cy: projection.h / 2, zoom: 1 });
-  }, [cancelAnimation, projection.w, projection.h]);
+    setCamera({ cx: projection.w / 2, cy: projection.h / 2, zoom: defaultZoom });
+  }, [cancelAnimation, projection.w, projection.h, defaultZoom]);
 
   const handleShowAsList = useCallback(() => {
     setMapViewIds(new Set(visiblePlotted.map((p) => p.listing.id)));
@@ -333,28 +354,166 @@ export function MapView() {
     return list;
   }, [visiblePlotted, plottedListings, selectedListing]);
 
+  const availableCities = useMemo(() => {
+    const citySet = new Set<string>(CORE_OC_CITIES);
+    for (const item of listings) {
+      if (item.city) citySet.add(item.city);
+    }
+    return [...citySet].sort((a, b) => a.localeCompare(b));
+  }, [listings]);
+
+  const activeTokens = useMemo(() => {
+    const tokens: Array<{ id: string; label: string; onRemove: () => void }> = [];
+    for (const city of filters.cities) {
+      tokens.push({
+        id: `city-${city}`,
+        label: city,
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            cities: prev.cities.filter((c) => c !== city),
+          })),
+      });
+    }
+    for (const type of filters.types) {
+      tokens.push({
+        id: `type-${type}`,
+        label: type,
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            types: prev.types.filter((t) => t !== type),
+          })),
+      });
+    }
+    if (filters.minPrice != null || filters.maxPrice != null) {
+      tokens.push({
+        id: 'price-range',
+        label: formatPriceRangeToken(filters.minPrice, filters.maxPrice),
+        onRemove: () =>
+          setFilters((prev) => ({ ...prev, minPrice: null, maxPrice: null })),
+      });
+    }
+    if (filters.minBeds != null) {
+      tokens.push({
+        id: 'min-beds',
+        label: `${filters.minBeds}+ beds`,
+        onRemove: () => setFilters((prev) => ({ ...prev, minBeds: null })),
+      });
+    }
+    if (filters.minFreeYard != null) {
+      tokens.push({
+        id: 'min-yard',
+        label: `${filters.minFreeYard.toLocaleString('en-US')}+ sq ft yard`,
+        onRemove: () => setFilters((prev) => ({ ...prev, minFreeYard: null })),
+      });
+    }
+    for (const grade of filters.grades) {
+      tokens.push({
+        id: `grade-${grade}`,
+        label: formatGradeFilterLabel(grade),
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            grades: prev.grades.filter((g) => g !== grade),
+          })),
+      });
+    }
+    if (!filters.includeUnscored) {
+      tokens.push({
+        id: 'scored-only',
+        label: 'Scored only',
+        onRemove: () => setFilters((prev) => ({ ...prev, includeUnscored: true })),
+      });
+    }
+    if (filters.hideBusyRoad) {
+      tokens.push({
+        id: 'quiet-street',
+        label: 'Quiet street',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideBusyRoad: false })),
+      });
+    }
+    if (filters.hideFlood) {
+      tokens.push({
+        id: 'no-flood',
+        label: 'Low flood risk',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideFlood: false })),
+      });
+    }
+    if (filters.hideTooCheap) {
+      tokens.push({
+        id: 'hide-too-cheap',
+        label: 'Hide too-cheap flags',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideTooCheap: false })),
+      });
+    }
+    return tokens;
+  }, [filters, setFilters]);
+
   const hasActiveFilters =
-    filters.cities.length > 0 ||
-    filters.types.length > 0 ||
-    filters.grades.length > 0 ||
-    filters.searchQuery.trim().length > 0 ||
-    filters.minPrice != null ||
-    filters.maxPrice != null ||
-    filters.minBeds != null ||
-    filters.minFreeYard != null ||
-    !filters.includeUnscored ||
-    filters.hideBusyRoad ||
-    filters.hideFlood ||
-    filters.hideTooCheap;
+    activeTokens.length > 0 || filters.searchQuery.trim().length > 0;
 
   const isDefaultView =
-    Math.abs(camera.zoom - 1) < 0.02 &&
+    Math.abs(camera.zoom - defaultZoom) < 0.02 &&
     Math.abs(camera.cx - projection.w / 2) < 2 &&
     Math.abs(camera.cy - projection.h / 2) < 2;
 
   return (
     <section className="map-view" aria-label="Map view">
       <div className="map-stage">
+        <div className="map-desktop-toolbar">
+          <div className="all-homes-filters-anchor">
+            <div className="all-homes-filters">
+              {activeTokens.map((tok) => (
+                <span key={tok.id} className="all-homes-token">
+                  <span className="all-homes-token-label">{tok.label}</span>
+                  <button
+                    type="button"
+                    className="all-homes-token-remove"
+                    onClick={tok.onRemove}
+                    aria-label={`Remove ${tok.label} filter`}
+                  >
+                    <CloseIcon size={13} />
+                  </button>
+                </span>
+              ))}
+
+              <button
+                type="button"
+                className={`all-homes-add-filter${filterOpen ? ' is-open' : ''}`}
+                onClick={() => setFilterOpen((prev) => !prev)}
+                aria-expanded={filterOpen}
+              >
+                <PlusIcon size={14} />
+                <span>Filter</span>
+              </button>
+            </div>
+
+            <FilterPopover
+              open={filterOpen}
+              onClose={() => setFilterOpen(false)}
+              filters={filters}
+              setFilters={setFilters}
+              onReset={resetFilters}
+              availableCities={availableCities}
+              matchCount={mapListings.length}
+              hasActiveFilters={hasActiveFilters}
+            />
+          </div>
+
+          {newTodayListings.length > 0 && (
+            <button
+              type="button"
+              className="all-homes-new-pill"
+              onClick={() => setActiveTab('swipe')}
+            >
+              <span>{newTodayListings.length} new today · </span>
+              <strong>swipe them</strong>
+              <ArrowRightIcon size={14} />
+            </button>
+          )}
+        </div>
+
         <div ref={frameRef} className="map-frame">
           <MapCanvas
             projection={projection}

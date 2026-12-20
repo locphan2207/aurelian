@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useAppState } from '@/context/AppStateContext';
 import type { TabId } from '@/types/listing';
 import {
@@ -7,9 +7,11 @@ import {
   LayersIcon,
   LogOutIcon,
   MapIcon,
+  SearchIcon,
   UserIcon,
 } from '@/components/Icons';
 import { SignInModal } from '@/components/SignInModal';
+import { CheckAddressModal } from '@/components/CheckAddressModal';
 import './Shell.css';
 
 interface ShellProps {
@@ -33,6 +35,7 @@ export function Shell({ children }: ShellProps) {
     openSignInPrompt,
     signOutUser,
   } = useAppState();
+  const [checkAddressOpen, setCheckAddressOpen] = useState(false);
 
   const savedCount = savedIds.size;
   const firstName = user?.displayName?.split(' ')[0] ?? user?.email?.split('@')[0] ?? 'Account';
@@ -69,6 +72,17 @@ export function Shell({ children }: ShellProps) {
         </nav>
 
         <div className="shell-actions">
+          {firebaseConfigured && !authLoading && user && (
+            <button
+              type="button"
+              className="shell-check-btn"
+              onClick={() => setCheckAddressOpen(true)}
+            >
+              <SearchIcon size={15} />
+              <span>Check address</span>
+            </button>
+          )}
+
           <button
             type="button"
             className={`shell-saved-btn${activeTab === 'saved' ? ' is-active' : ''}`}
@@ -169,6 +183,10 @@ export function Shell({ children }: ShellProps) {
       </nav>
 
       <SignInModal />
+      <CheckAddressModal
+        open={checkAddressOpen}
+        onClose={() => setCheckAddressOpen(false)}
+      />
     </div>
   );
 }

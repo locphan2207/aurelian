@@ -586,16 +586,14 @@
   }
 
   .all-homes-new-pill {
-    margin-left: 0;
-    min-height: var(--pill-phone);
-    height: var(--pill-phone);
-    padding: 0 var(--space-5);
-    font-size: var(--text-sm);
+    display: none;
   }
 
   .all-homes-frame {
-    padding: var(--space-2);
-    border-radius: var(--radius-map-card);
+    padding: 0;
+    border-radius: 0;
+    background-color: transparent;
+    border: 0;
   }
 
   .all-homes-thead {
