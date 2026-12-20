@@ -1,9 +1,43 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useAppState } from '@/context/AppStateContext';
+import type { GradeListing, SortOption } from '@/types/listing';
 import { fmtShortPrice, gradeKey, gradeWord, vsEstimatePct } from '@/lib/format';
 import { DetailPanel } from '@/components/DetailPanel';
-import { AlertTriangleIcon, HeartIcon } from '@/components/Icons';
+import { FilterPopover } from '@/components/allhomes/FilterPopover';
+import {
+  buildTableFooterText,
+  CORE_OC_CITIES,
+  formatFreeYardCell,
+  formatGradeFilterLabel,
+  formatPriceRangeToken,
+  FREE_YARD_TOOLTIP,
+  SORT_OPTIONS,
+} from '@/components/allhomes/plainText';
+import {
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  HeartIcon,
+  InfoIcon,
+  PlusIcon,
+} from '@/components/Icons';
 import './AllHomesView.css';
+
+interface FilterTokenItem {
+  id: string;
+  label: string;
+  onRemove: () => void;
+}
+
+function formatBedsSize(item: GradeListing): string {
+  const parts: string[] = [];
+  if (item.beds != null) parts.push(`${item.beds} bd`);
+  if (item.sqft != null) parts.push(`${item.sqft.toLocaleString('en-US')} sq ft`);
+  return parts.join(' · ') || '—';
+}
 
 export function AllHomesView() {
   const {
@@ -18,27 +52,282 @@ export function AllHomesView() {
     toggleSave,
     newTodayListings,
     setActiveTab,
+    filters,
+    setFilters,
+    resetFilters,
+    sortBy,
+    setSortBy,
+    mapViewIds,
+    setMapViewIds,
   } = useAppState();
+
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [yardTipHover, setYardTipHover] = useState(false);
+  const [yardTipPinned, setYardTipPinned] = useState(false);
+  const [phoneDetailOpen, setPhoneDetailOpen] = useState(false);
+  const yardTipOpen = yardTipHover || yardTipPinned;
 
   const selectedListing = useMemo(
     () => filteredListings.find((item) => item.id === selectedId) ?? filteredListings[0] ?? null,
     [filteredListings, selectedId],
   );
 
+  // Close mobile detail sheet on Escape
+  useEffect(() => {
+    if (!phoneDetailOpen) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setPhoneDetailOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phoneDetailOpen]);
+
+  // Close mobile detail sheet if selectedListing becomes null
+  useEffect(() => {
+    if (!selectedListing) {
+      setPhoneDetailOpen(false);
+    }
+  }, [selectedListing]);
+
+  const availableCities = useMemo(() => {
+    const citySet = new Set<string>(CORE_OC_CITIES);
+    for (const item of listings) {
+      if (item.city) citySet.add(item.city);
+    }
+    return [...citySet].sort((a, b) => a.localeCompare(b));
+  }, [listings]);
+
+  const activeTokens = useMemo<FilterTokenItem[]>(() => {
+    const tokens: FilterTokenItem[] = [];
+
+    if (mapViewIds !== null) {
+      tokens.push({
+        id: 'map-view',
+        label: 'In map view',
+        onRemove: () => setMapViewIds(null),
+      });
+    }
+
+    for (const city of filters.cities) {
+      tokens.push({
+        id: `city-${city}`,
+        label: city,
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            cities: prev.cities.filter((c) => c !== city),
+          })),
+      });
+    }
+
+    for (const type of filters.types) {
+      tokens.push({
+        id: `type-${type}`,
+        label: type,
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            types: prev.types.filter((t) => t !== type),
+          })),
+      });
+    }
+
+    if (filters.minPrice != null || filters.maxPrice != null) {
+      tokens.push({
+        id: 'price-range',
+        label: formatPriceRangeToken(filters.minPrice, filters.maxPrice),
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            minPrice: null,
+            maxPrice: null,
+          })),
+      });
+    }
+
+    if (filters.minBeds != null) {
+      tokens.push({
+        id: 'min-beds',
+        label: `${filters.minBeds}+ beds`,
+        onRemove: () => setFilters((prev) => ({ ...prev, minBeds: null })),
+      });
+    }
+
+    if (filters.minFreeYard != null) {
+      tokens.push({
+        id: 'min-yard',
+        label: `${filters.minFreeYard.toLocaleString('en-US')}+ sq ft yard`,
+        onRemove: () => setFilters((prev) => ({ ...prev, minFreeYard: null })),
+      });
+    }
+
+    for (const grade of filters.grades) {
+      tokens.push({
+        id: `grade-${grade}`,
+        label: formatGradeFilterLabel(grade),
+        onRemove: () =>
+          setFilters((prev) => ({
+            ...prev,
+            grades: prev.grades.filter((g) => g !== grade),
+          })),
+      });
+    }
+
+    if (!filters.includeUnscored) {
+      tokens.push({
+        id: 'graded-only',
+        label: 'Graded only',
+        onRemove: () => setFilters((prev) => ({ ...prev, includeUnscored: true })),
+      });
+    }
+
+    if (filters.hideBusyRoad) {
+      tokens.push({
+        id: 'hide-busy-road',
+        label: 'No busy roads',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideBusyRoad: false })),
+      });
+    }
+
+    if (filters.hideFlood) {
+      tokens.push({
+        id: 'hide-flood',
+        label: 'No flood zones',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideFlood: false })),
+      });
+    }
+
+    if (filters.hideTooCheap) {
+      tokens.push({
+        id: 'hide-too-cheap',
+        label: 'No too-cheap',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideTooCheap: false })),
+      });
+    }
+
+    if (filters.searchQuery.trim()) {
+      tokens.push({
+        id: 'search',
+        label: `Search: ${filters.searchQuery.trim()}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, searchQuery: '' })),
+      });
+    }
+
+    return tokens;
+  }, [filters, mapViewIds, setFilters, setMapViewIds]);
+
+  const hasActiveFilters = activeTokens.length > 0;
+
+  const footerText = useMemo(
+    () =>
+      buildTableFooterText({
+        shown: filteredListings.length,
+        allListings: listings,
+        filters,
+        sortBy,
+        mapViewActive: mapViewIds !== null,
+      }),
+    [filteredListings.length, listings, filters, sortBy, mapViewIds],
+  );
+
+  const phoneCountText = useMemo(() => {
+    if (loading) return 'Loading...';
+    if (filters.cities.length === 1) {
+      return `${filteredListings.length} in ${filters.cities[0]}`;
+    }
+    if (hasActiveFilters) {
+      return `${filteredListings.length} of ${listings.length}`;
+    }
+    return `${listings.length} active`;
+  }, [loading, filters.cities, filteredListings.length, hasActiveFilters, listings.length]);
+
+  const handleRowSelect = (item: GradeListing) => {
+    setSelectedId(item.id);
+    if (typeof window !== 'undefined' && window.innerWidth < 900) {
+      setPhoneDetailOpen(true);
+    }
+  };
+
+  const handleRowKeyDown = (e: KeyboardEvent<HTMLLIElement>, item: GradeListing) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleRowSelect(item);
+    }
+  };
+
+  const handleResetAll = () => {
+    resetFilters();
+    setMapViewIds(null);
+  };
+
   return (
     <section className="all-homes" aria-label="All homes">
       <div className="all-homes-left">
         <div className="all-homes-phone-head">
           <h1>All homes</h1>
-          <span>{listings.length} active</span>
+          <span>{phoneCountText}</span>
         </div>
 
         <div className="all-homes-toolbar">
-          <span className="all-homes-count">
-            {loading
-              ? 'Loading OC listings...'
-              : `${filteredListings.length} of ${listings.length} active homes`}
-          </span>
+          <div className="all-homes-filters-anchor">
+            <div className="all-homes-filters">
+              {activeTokens.map((token) => (
+                <span key={token.id} className="all-homes-token">
+                  <span className="all-homes-token-label">{token.label}</span>
+                  <button
+                    type="button"
+                    className="all-homes-token-remove"
+                    onClick={token.onRemove}
+                    aria-label={`Remove ${token.label} filter`}
+                  >
+                    <CloseIcon size={12} />
+                  </button>
+                </span>
+              ))}
+
+              <button
+                type="button"
+                className={`all-homes-add-filter${filterOpen ? ' is-open' : ''}`}
+                data-filter-trigger="true"
+                aria-expanded={filterOpen}
+                aria-haspopup="dialog"
+                onClick={() => setFilterOpen((prev) => !prev)}
+              >
+                <PlusIcon size={14} />
+                <span>Filter</span>
+              </button>
+
+              <label className="all-homes-sort">
+                <span className="all-homes-sort-prefix">Sort:</span>
+                <span className="all-homes-sort-select-wrap">
+                  <select
+                    aria-label="Sort homes"
+                    className="all-homes-sort-select"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                  >
+                    {SORT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDownIcon size={14} className="all-homes-sort-chevron" />
+                </span>
+              </label>
+            </div>
+
+            <FilterPopover
+              open={filterOpen}
+              onClose={() => setFilterOpen(false)}
+              filters={filters}
+              setFilters={setFilters}
+              onReset={handleResetAll}
+              availableCities={availableCities}
+              matchCount={filteredListings.length}
+              hasActiveFilters={hasActiveFilters}
+            />
+          </div>
 
           {newTodayListings.length > 0 && (
             <button
@@ -48,6 +337,7 @@ export function AllHomesView() {
             >
               <span>{newTodayListings.length} new today · </span>
               <strong>swipe them</strong>
+              <ArrowRightIcon size={14} />
             </button>
           )}
         </div>
@@ -65,7 +355,7 @@ export function AllHomesView() {
             <div className="all-homes-state">
               <p className="all-homes-state-title">Loading graded homes...</p>
               <p className="all-homes-state-copy">
-                Fetching active listings in oc-west from Firestore.
+                Fetching active listings in Orange County from Firestore.
               </p>
             </div>
           ) : error ? (
@@ -76,74 +366,153 @@ export function AllHomesView() {
                 <p className="all-homes-state-copy">{error}</p>
               </div>
             </div>
-          ) : filteredListings.length === 0 ? (
+          ) : listings.length === 0 ? (
             <div className="all-homes-state">
-              <p className="all-homes-state-title">No homes found</p>
+              <p className="all-homes-state-title">No active listings right now</p>
               <p className="all-homes-state-copy">
-                No active graded listings matched the current view.
+                Check back after the next grading run to see active Orange County homes.
               </p>
             </div>
+          ) : filteredListings.length === 0 ? (
+            <div className="all-homes-state">
+              <p className="all-homes-state-title">No homes match your filters</p>
+              <p className="all-homes-state-copy">
+                {hasActiveFilters
+                  ? `Nothing matched ${activeTokens.map((t) => t.label).join(', ')}. Try loosening a filter or resetting.`
+                  : 'No active listings matched the current view.'}
+              </p>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="all-homes-reset-btn"
+                  onClick={handleResetAll}
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
           ) : (
-            <ul className="all-homes-list">
-              {filteredListings.map((item) => {
-                const gKey = gradeKey(item.score);
-                const vs = vsEstimatePct(item.asking, item.estimate);
-                const saved = savedIds.has(item.id);
-                const isSelected = selectedListing?.id === item.id;
-
-                return (
-                  <li
-                    key={item.id}
-                    className={`all-homes-row${isSelected ? ' is-selected' : ''}`}
-                    onClick={() => setSelectedId(item.id)}
+            <>
+              <div className="all-homes-thead" role="row">
+                <span>Score</span>
+                <span>Address</span>
+                <span>Asking</span>
+                <span>Vs estimate</span>
+                <span>Size</span>
+                <span
+                  className="all-homes-yard-head"
+                  onMouseEnter={() => setYardTipHover(true)}
+                  onMouseLeave={() => setYardTipHover(false)}
+                >
+                  <button
+                    type="button"
+                    className="all-homes-yard-info-btn"
+                    aria-label="About free yard"
+                    aria-expanded={yardTipOpen}
+                    aria-describedby="free-yard-tooltip"
+                    onFocus={() => setYardTipHover(true)}
+                    onBlur={() => {
+                      setYardTipHover(false);
+                      setYardTipPinned(false);
+                    }}
+                    onClick={() => setYardTipPinned((prev) => !prev)}
                   >
-                    <span className="all-homes-grade">
-                      <span className={`all-homes-chip grade-fill-${gKey}`}>
-                        {item.score != null ? item.score : '—'}
-                      </span>
-                      <span className="all-homes-grade-word">{gradeWord(item.score)}</span>
-                    </span>
+                    <span>Free yard</span>
+                    <InfoIcon size={14} />
+                  </button>
+                  <span
+                    id="free-yard-tooltip"
+                    role="tooltip"
+                    className={`all-homes-tooltip${yardTipOpen ? ' is-visible' : ''}`}
+                  >
+                    <strong>Free yard</strong>
+                    {FREE_YARD_TOOLTIP}
+                  </span>
+                </span>
+                <span aria-hidden="true" />
+              </div>
 
-                    <div className="all-homes-addr">
-                      <strong className="fit">{item.address}</strong>
-                      <span className="fit">{item.city}</span>
-                    </div>
+              <ul className="all-homes-list" aria-label="Graded homes list">
+                {filteredListings.map((item) => {
+                  const gKey = gradeKey(item.score);
+                  const gWord = gradeWord(item.score);
+                  const vs = vsEstimatePct(item.asking, item.estimate);
+                  const saved = savedIds.has(item.id);
+                  const isSelected = selectedListing?.id === item.id;
+                  const yardLabel = formatFreeYardCell(item);
 
-                    <span className="all-homes-price">{fmtShortPrice(item.asking)}</span>
-
-                    <span className="all-homes-vs-slot">
-                      {vs ? (
-                        <span
-                          className={`all-homes-vs ${
-                            item.too_cheap || vs.direction === 'over'
-                              ? 'is-problem'
-                              : 'is-under'
-                          }`}
-                        >
-                          {item.too_cheap && <AlertTriangleIcon size={13} />}
-                          <span>{vs.label}</span>
-                        </span>
-                      ) : (
-                        <span className="all-homes-muted">No estimate</span>
-                      )}
-                    </span>
-
-                    <button
-                      type="button"
-                      className={`all-homes-heart${saved ? ' is-saved' : ''}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleSave(item.id);
-                      }}
-                      aria-label={saved ? `Unsave ${item.address}` : `Save ${item.address}`}
-                      aria-pressed={saved}
+                  const vsBadge = vs ? (
+                    <span
+                      className={`all-homes-vs ${
+                        item.too_cheap || vs.direction === 'over'
+                          ? 'is-problem'
+                          : vs.direction === 'under'
+                            ? 'is-under'
+                            : 'is-at'
+                      }`}
                     >
-                      <HeartIcon size={17} filled={saved} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                      {item.too_cheap && <AlertTriangleIcon size={13} />}
+                      <span>{vs.label}</span>
+                    </span>
+                  ) : (
+                    <span className="all-homes-muted">No estimate</span>
+                  );
+
+                  return (
+                    <li
+                      key={item.id}
+                      tabIndex={0}
+                      className={`all-homes-row${isSelected ? ' is-selected' : ''}`}
+                      aria-selected={isSelected}
+                      onClick={() => handleRowSelect(item)}
+                      onKeyDown={(e) => handleRowKeyDown(e, item)}
+                    >
+                      <span className="all-homes-grade">
+                        <span className={`all-homes-chip grade-fill-${gKey}`}>
+                          {item.score != null ? item.score : '—'}
+                        </span>
+                        <span className="all-homes-grade-word">{gWord}</span>
+                      </span>
+
+                      <div className="all-homes-addr">
+                        <strong className="fit">{item.address}</strong>
+                        <span className="all-homes-addr-city fit">{item.city}</span>
+                        <span className="all-homes-addr-phone fit">
+                          <em>{gWord}</em>
+                          {item.beds != null ? ` · ${item.beds} bd` : ''}
+                        </span>
+                      </div>
+
+                      <div className="all-homes-price-col">
+                        <span className="all-homes-price">{fmtShortPrice(item.asking)}</span>
+                        <span className="all-homes-vs-phone">{vsBadge}</span>
+                      </div>
+
+                      <span className="all-homes-vs-slot">{vsBadge}</span>
+
+                      <span className="all-homes-size">{formatBedsSize(item)}</span>
+
+                      <span className="all-homes-yard">{yardLabel}</span>
+
+                      <button
+                        type="button"
+                        className={`all-homes-heart${saved ? ' is-saved' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSave(item.id);
+                        }}
+                        aria-label={saved ? `Unsave ${item.address}` : `Save ${item.address}`}
+                        aria-pressed={saved}
+                      >
+                        <HeartIcon size={17} filled={saved} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <div className="all-homes-footer">{footerText}</div>
+            </>
           )}
         </div>
       </div>
@@ -151,6 +520,30 @@ export function AllHomesView() {
       <div className="all-homes-detail-slot">
         <DetailPanel listing={selectedListing} />
       </div>
+
+      {phoneDetailOpen &&
+        selectedListing &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="all-homes-phone-sheet-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Details for ${selectedListing.address}`}
+            onClick={() => setPhoneDetailOpen(false)}
+          >
+            <div
+              className="all-homes-phone-sheet"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <DetailPanel
+                listing={selectedListing}
+                onClose={() => setPhoneDetailOpen(false)}
+              />
+            </div>
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }
