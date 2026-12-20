@@ -1,0 +1,119 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection grades/{docId} (public catalog, backend Admin SDK writes only, no PII):
+//     graded Orange County real-estate listings (market_id, active, address, city, score, label, asking, estimate, checks, etc.)
+// - Collection listings/{docId} (public catalog, backend Admin SDK writes only, no PII):
+//     raw Orange County real-estate listings and price history
+// - Collection runs/{docId} (public metadata, backend Admin SDK writes only, no PII):
+//     pipeline run summaries (market_id, started_at, finished_at, counts, backtest accuracy)
+// - Collection sold_comps/{docId} (backend-only, Admin SDK only):
+//     historical sold comparables used by the backend grading job
+// - Subcollection users/{uid}/saved/{listingId} (per-user private shortlist):
+//     listingId: string (required, immutable, matches doc ID, 1..150 chars)
+//     savedAt: timestamp (required, immutable)
+//     updatedAt: timestamp (optional)
+//     notes: string (optional, <= 2000 chars)
+// - Subcollection users/{uid}/skipped/{listingId} (per-user private skipped deck):
+//     listingId: string (required, immutable, matches doc ID, 1..150 chars)
+//     skippedAt: timestamp (required, immutable)
+//     reason: string (optional, <= 500 chars)
+//
+// Access Matrix:
+// - grades/{docId}: get/list: public (intentional no-login-wall catalog); create/update/delete: denied (backend Admin SDK only)
+// - listings/{docId}: get/list: public (intentional no-login-wall catalog); create/update/delete: denied (backend Admin SDK only)
+// - runs/{docId}: get/list: public (pipeline metadata); create/update/delete: denied (backend Admin SDK only)
+// - sold_comps/{docId}: get/list/create/update/delete: denied (backend Admin SDK only)
+// - users/{uid}: get/list/create/update/delete: denied (no client profile doc required)
+// - users/{uid}/saved/{listingId}: get/list/delete: owner (uid == request.auth.uid);
+//     create: owner + isValidSavedListing; update: owner + isValidSavedListing + immutable listingId/savedAt
+// - users/{uid}/skipped/{listingId}: get/list/delete: owner (uid == request.auth.uid);
+//     create: owner + isValidSkippedListing; update: owner + isValidSkippedListing + immutable listingId/skippedAt
+// - All other paths: denied by default
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidListingId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 150;
+    }
+
+    function isValidSavedListing(data, listingId) {
+      return data.keys().hasAll(['listingId', 'savedAt'])
+        && data.keys().hasOnly(['listingId', 'savedAt', 'updatedAt', 'notes'])
+        && isValidListingId(data.listingId)
+        && data.listingId == listingId
+        && data.savedAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000));
+    }
+
+    function isValidSkippedListing(data, listingId) {
+      return data.keys().hasAll(['listingId', 'skippedAt'])
+        && data.keys().hasOnly(['listingId', 'skippedAt', 'reason'])
+        && isValidListingId(data.listingId)
+        && data.listingId == listingId
+        && data.skippedAt is timestamp
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 500));
+    }
+
+    // Public read-only Orange County real-estate catalog and pipeline metadata (no PII).
+    // All writes come from the backend Cloud Run Job via Admin SDK (which bypasses rules).
+    match /grades/{docId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /listings/{docId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /runs/{docId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+
+    // Backend-only historical sold comparables.
+    match /sold_comps/{docId} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // Per-user private saved and skipped listing lists.
+    match /users/{uid} {
+      allow get, list, create, update, delete: if false;
+
+      match /saved/{listingId} {
+        allow get, list, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidSavedListing(request.resource.data, listingId);
+        allow update: if isOwner(uid)
+          && isValidSavedListing(request.resource.data, listingId)
+          && areImmutableFieldsUnchanged(['listingId', 'savedAt']);
+      }
+
+      match /skipped/{listingId} {
+        allow get, list, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && isValidSkippedListing(request.resource.data, listingId);
+        allow update: if isOwner(uid)
+          && isValidSkippedListing(request.resource.data, listingId)
+          && areImmutableFieldsUnchanged(['listingId', 'skippedAt']);
+      }
+    }
+
+    // Default deny everything else.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
