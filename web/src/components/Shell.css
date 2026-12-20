@@ -121,6 +121,37 @@
   color: var(--text);
 }
 
+.shell-check-btn.is-checking {
+  background-color: var(--action-pill);
+  border-color: var(--action-edge);
+  color: var(--action-pale);
+}
+
+.shell-check-btn.is-ready {
+  background-color: var(--under-bg);
+  border-color: var(--line-strong);
+  color: var(--under);
+}
+
+.shell-check-btn.is-problem {
+  background-color: var(--problem-box-bg);
+  border-color: var(--problem-box-line);
+  color: var(--problem);
+}
+
+@keyframes shell-check-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.shell-check-spin {
+  animation: shell-check-rotate 900ms linear infinite;
+}
+
 .shell-saved-btn {
   display: inline-flex;
   align-items: center;

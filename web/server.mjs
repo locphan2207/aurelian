@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { Storage } from '@google-cloud/storage';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, 'dist');
@@ -26,9 +27,12 @@ const ALLOWED_REFRESH_EMAILS = new Set(
 
 const ROADS_TTL_MS = 10 * 60 * 1000;
 const FLOOD_TTL_MS = 30 * 60 * 1000;
+const RUN_TIMEOUT_MS = 5 * 60 * 1000;
+const MONTHLY_RENTCAST_CAP = 50;
 const MAX_JSON_BODY_BYTES = 8 * 1024;
 const HIGH_RISK_FLOOD_ZONES = new Set(['A', 'AE', 'AO', 'AH', 'V', 'VE']);
 const VALID_REFRESH_MODES = new Set(['active', 'sold', 'all']);
+const RUN_ID_PATTERN = /^[a-zA-Z0-9_-]{3,120}$/;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -51,6 +55,7 @@ const MIME_TYPES = {
 const adminApp =
   getApps().length > 0 ? getApps()[0] : initializeApp({ projectId: GCP_PROJECT });
 const adminAuth = getAuth(adminApp);
+const db = getFirestore(adminApp);
 const storage = new Storage({ projectId: GCP_PROJECT });
 const bucket = storage.bucket(GCS_BUCKET);
 
@@ -292,7 +297,7 @@ async function getCloudAccessToken() {
   return token;
 }
 
-async function triggerRefreshJob({ address, mode }) {
+async function triggerRefreshJob({ address, mode, runId }) {
   const envOverrides = address
     ? [
         { name: 'TARGET_ADDRESS', value: address },
@@ -303,6 +308,9 @@ async function triggerRefreshJob({ address, mode }) {
         { name: 'TRIGGER', value: 'manual' },
         { name: 'FETCH_MODE', value: mode },
       ];
+  if (runId) {
+    envOverrides.push({ name: 'RUN_ID', value: runId });
+  }
 
   const accessToken = await getCloudAccessToken();
   const url = `https://run.googleapis.com/v2/projects/${encodeURIComponent(
@@ -405,17 +413,12 @@ async function readJsonBody(req) {
   }
 }
 
-async function handleRefresh(req, res) {
-  if (req.method !== 'POST') {
-    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' });
-    return;
-  }
-
+async function verifyRefreshAuth(req, res) {
   const authHeader = String(req.headers.authorization || '');
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!match || !match[1].trim()) {
     sendJson(res, 401, { error: 'Missing Authorization Bearer token' });
-    return;
+    return null;
   }
 
   let decoded;
@@ -423,14 +426,26 @@ async function handleRefresh(req, res) {
     decoded = await adminAuth.verifyIdToken(match[1].trim());
   } catch {
     sendJson(res, 401, { error: 'Invalid or expired auth token' });
-    return;
+    return null;
   }
 
   const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
   if (decoded.email_verified !== true || !email || !ALLOWED_REFRESH_EMAILS.has(email)) {
     sendJson(res, 403, { error: 'Account is not authorized to trigger refreshes' });
+    return null;
+  }
+
+  return { uid: decoded.uid, email };
+}
+
+async function handleRefresh(req, res) {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' });
     return;
   }
+
+  const caller = await verifyRefreshAuth(req, res);
+  if (!caller) return;
 
   let body;
   try {
@@ -463,19 +478,227 @@ async function handleRefresh(req, res) {
     mode = body.mode;
   }
 
+  const prefix = address ? 'adhoc' : 'manual';
+  const runId = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const startedAt = new Date().toISOString();
+  const runRef = db.collection('runs').doc(runId);
+
   try {
-    const { executionName } = await triggerRefreshJob({ address, mode });
+    await runRef.set({
+      market_id: MARKET_ID,
+      trigger: address ? 'adhoc_address' : 'manual',
+      fetch_mode: address ? 'address' : mode,
+      target_address: address,
+      status: 'starting',
+      stage: 'starting',
+      started_at: startedAt,
+      rentcast_calls_used: 0,
+    });
+  } catch (err) {
+    console.error('[api/refresh] failed to create Firestore run doc:', err?.message || err);
+    sendJson(res, 503, { error: 'Could not initialize run tracking right now.' });
+    return;
+  }
+
+  try {
+    const { executionName } = await triggerRefreshJob({ address, mode, runId });
+    await runRef
+      .set({ execution_name: executionName }, { merge: true })
+      .catch((err) => console.error('[api/refresh] failed to save execution_name:', err?.message || err));
     sendJson(res, 202, {
       ok: true,
+      runId,
       executionName,
       mode,
       address,
     });
   } catch (err) {
     console.error('[api/refresh] failed to trigger Cloud Run Job:', err?.message || err);
+    const errMsg = String(err?.message || 'Failed to trigger refresh job').slice(0, 300);
+    await runRef
+      .set(
+        {
+          status: 'error',
+          stage: 'done',
+          error_message: errMsg,
+          finished_at: new Date().toISOString(),
+        },
+        { merge: true },
+      )
+      .catch(() => undefined);
     sendJson(res, err?.statusCode || 502, {
-      error: err?.message || 'Failed to trigger refresh job',
+      error: errMsg,
     });
+  }
+}
+
+async function handleRefreshStatus(req, res, url) {
+  if (req.method !== 'GET') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET' });
+    return;
+  }
+
+  const caller = await verifyRefreshAuth(req, res);
+  if (!caller) return;
+
+  const runId = String(url.searchParams.get('runId') || '').trim();
+  if (!RUN_ID_PATTERN.test(runId)) {
+    sendJson(res, 400, { error: 'Valid runId query parameter is required' });
+    return;
+  }
+
+  try {
+    const snap = await db.collection('runs').doc(runId).get();
+    if (!snap.exists) {
+      sendJson(res, 404, { error: 'Run not found' });
+      return;
+    }
+
+    const data = snap.data() || {};
+    let status = typeof data.status === 'string' ? data.status : 'running';
+    let stage = typeof data.stage === 'string' ? data.stage : status;
+    let errorMessage = typeof data.error_message === 'string' ? data.error_message : null;
+    let finishedAt = typeof data.finished_at === 'string' ? data.finished_at : null;
+    const startedMs = typeof data.started_at === 'string' ? Date.parse(data.started_at) : NaN;
+
+    if (
+      (status === 'starting' || status === 'running') &&
+      Number.isFinite(startedMs) &&
+      Date.now() - startedMs > RUN_TIMEOUT_MS
+    ) {
+      status = 'error';
+      stage = 'done';
+      errorMessage = 'The check timed out after 5 minutes. Try again later.';
+      finishedAt = new Date().toISOString();
+      await snap.ref
+        .set(
+          {
+            status,
+            stage,
+            error_message: errorMessage,
+            finished_at: finishedAt,
+          },
+          { merge: true },
+        )
+        .catch(() => undefined);
+    }
+
+    sendJson(res, 200, {
+      runId,
+      status,
+      stage,
+      target_address: typeof data.target_address === 'string' ? data.target_address : null,
+      started_at: typeof data.started_at === 'string' ? data.started_at : null,
+      finished_at: finishedAt,
+      error_message: errorMessage,
+      rentcast_calls_used:
+        typeof data.rentcast_calls_used === 'number' && Number.isFinite(data.rentcast_calls_used)
+          ? data.rentcast_calls_used
+          : 0,
+      matched_listing_id:
+        typeof data.matched_listing_id === 'string' ? data.matched_listing_id : null,
+      matched_address: typeof data.matched_address === 'string' ? data.matched_address : null,
+      matched_city: typeof data.matched_city === 'string' ? data.matched_city : null,
+      matched_score:
+        typeof data.matched_score === 'number' && Number.isFinite(data.matched_score)
+          ? data.matched_score
+          : null,
+      matched_label: typeof data.matched_label === 'string' ? data.matched_label : null,
+      matched_asking:
+        typeof data.matched_asking === 'number' && Number.isFinite(data.matched_asking)
+          ? data.matched_asking
+          : null,
+    });
+  } catch (err) {
+    console.error('[api/refresh/status] Firestore read error:', err?.message || err);
+    sendJson(res, 503, { error: 'Could not read check status right now.' });
+  }
+}
+
+async function handleRefreshUsage(req, res) {
+  if (req.method !== 'GET') {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET' });
+    return;
+  }
+
+  const caller = await verifyRefreshAuth(req, res);
+  if (!caller) return;
+
+  const now = new Date();
+  const monthStartIso = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0),
+  ).toISOString();
+
+  try {
+    const recentSnap = await db.collection('runs').orderBy('started_at', 'desc').limit(100).get();
+    let docs = recentSnap.docs;
+
+    // If all 100 most recent docs fall within this month, fetch the full month for exact totals.
+    const oldestInBatch = docs.length === 100 ? docs[docs.length - 1].data()?.started_at : null;
+    if (typeof oldestInBatch === 'string' && oldestInBatch >= monthStartIso) {
+      const monthSnap = await db
+        .collection('runs')
+        .where('started_at', '>=', monthStartIso)
+        .get();
+      const byId = new Map();
+      for (const d of docs) byId.set(d.id, d);
+      for (const d of monthSnap.docs) byId.set(d.id, d);
+      docs = [...byId.values()].sort((a, b) => {
+        const sa = String(a.data()?.started_at || '');
+        const sb = String(b.data()?.started_at || '');
+        return sb.localeCompare(sa);
+      });
+    }
+
+    let callsUsedThisMonth = 0;
+    const recentChecks = [];
+
+    for (const doc of docs) {
+      const data = doc.data() || {};
+      const startedAt = typeof data.started_at === 'string' ? data.started_at : '';
+      const calls =
+        typeof data.rentcast_calls_used === 'number' && Number.isFinite(data.rentcast_calls_used)
+          ? data.rentcast_calls_used
+          : 0;
+      if (startedAt >= monthStartIso) {
+        callsUsedThisMonth += calls;
+      }
+
+      if (data.trigger === 'adhoc_address' && recentChecks.length < 5) {
+        recentChecks.push({
+          runId: doc.id,
+          target_address: typeof data.target_address === 'string' ? data.target_address : '',
+          status: typeof data.status === 'string' ? data.status : 'running',
+          stage: typeof data.stage === 'string' ? data.stage : 'done',
+          matched_score:
+            typeof data.matched_score === 'number' && Number.isFinite(data.matched_score)
+              ? data.matched_score
+              : null,
+          matched_label: typeof data.matched_label === 'string' ? data.matched_label : null,
+          matched_listing_id:
+            typeof data.matched_listing_id === 'string' ? data.matched_listing_id : null,
+          matched_address:
+            typeof data.matched_address === 'string' ? data.matched_address : null,
+          matched_city: typeof data.matched_city === 'string' ? data.matched_city : null,
+          matched_asking:
+            typeof data.matched_asking === 'number' && Number.isFinite(data.matched_asking)
+              ? data.matched_asking
+              : null,
+          error_message: typeof data.error_message === 'string' ? data.error_message : null,
+          started_at: startedAt || null,
+          finished_at: typeof data.finished_at === 'string' ? data.finished_at : null,
+        });
+      }
+    }
+
+    sendJson(res, 200, {
+      callsUsedThisMonth,
+      monthlyCap: MONTHLY_RENTCAST_CAP,
+      recentChecks,
+    });
+  } catch (err) {
+    console.error('[api/refresh/usage] Firestore query error:', err?.message || err);
+    sendJson(res, 503, { error: 'Could not load RentCast usage right now.' });
   }
 }
 
@@ -602,6 +825,16 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/refresh') {
       await handleRefresh(req, res);
+      return;
+    }
+
+    if (pathname === '/api/refresh/status') {
+      await handleRefreshStatus(req, res, url);
+      return;
+    }
+
+    if (pathname === '/api/refresh/usage') {
+      await handleRefreshUsage(req, res);
       return;
     }
 

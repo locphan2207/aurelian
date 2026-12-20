@@ -171,6 +171,20 @@ def norm_key(addr, city, sold_date=''):
     return (a, c, sold_date or '')
 
 
+class RentCastNotFoundError(Exception):
+    """Raised when RentCast returns HTTP 404 for a single-address lookup."""
+
+
+def format_http_error(code, path, body):
+    if code in (401, 403):
+        return f'RentCast API authentication failed (HTTP {code}). Check the RentCast API key.'
+    if code == 429:
+        return 'RentCast API rate limit or monthly call cap reached (HTTP 429).'
+    if code >= 500:
+        return f'RentCast API service error (HTTP {code}). Try again later.'
+    return f'RentCast API HTTP {code} on {path}: {body}'
+
+
 class RentCastClient:
     def __init__(self, api_key, max_calls=8, dry_run=False):
         self.api_key = api_key
@@ -178,7 +192,7 @@ class RentCastClient:
         self.dry_run = dry_run
         self.calls_used = 0
 
-    def get(self, path, params):
+    def get(self, path, params, allow_not_found=False):
         if self.calls_used >= self.max_calls:
             print(f'fetch_rentcast: reached --max-calls cap ({self.max_calls}); stopping.', file=sys.stderr)
             return None
@@ -202,7 +216,9 @@ class RentCastClient:
                 return data if isinstance(data, list) else ([data] if data else [])
         except urllib.error.HTTPError as e:
             body = e.read(300).decode('utf-8', 'replace')
-            raise SystemExit(f'RentCast API HTTP {e.code} on {path}: {body}')
+            if e.code == 404 and allow_not_found:
+                raise RentCastNotFoundError(body) from e
+            raise SystemExit(format_http_error(e.code, path, body))
 
     def get_paginated_by_city(self, path, cities, state, extra_params, limit=500):
         """Query per city, taking page 0 of every city before paginating deeper.
@@ -360,11 +376,34 @@ def main():
     }
 
     if args.address:
-        raw = client.get('/listings/sale', {'address': args.address, 'status': 'Active', 'limit': 5}) or []
+        not_found = False
+        try:
+            raw = client.get(
+                '/listings/sale',
+                {'address': args.address, 'status': 'Active', 'limit': 5},
+                allow_not_found=True,
+            ) or []
+        except RentCastNotFoundError:
+            raw = []
+            not_found = True
+
         rows = [listing_to_row(r) for r in raw if r.get('addressLine1')]
-        if not args.dry_run and rows:
-            meta['active_count'] = merge_active_row(active_path, rows)
-        print(f'fetch_rentcast: address={args.address!r} matched={len(rows)} calls={client.calls_used}', file=sys.stderr)
+        meta['matched_count'] = len(rows)
+        if not_found or (not args.dry_run and len(rows) == 0):
+            meta['not_found'] = True
+            meta['error_message'] = f"No active for-sale listing found for '{args.address}' on RentCast."
+        else:
+            meta['not_found'] = False
+            if not args.dry_run and rows:
+                meta['active_count'] = merge_active_row(active_path, rows)
+                meta['matched_address'] = rows[0].get('ADDRESS') or ''
+                meta['matched_city'] = rows[0].get('CITY') or ''
+                meta['matched_zip'] = rows[0].get('ZIP OR POSTAL CODE') or ''
+        print(
+            f'fetch_rentcast: address={args.address!r} matched={len(rows)} '
+            f'not_found={meta["not_found"]} calls={client.calls_used}',
+            file=sys.stderr,
+        )
     else:
         if args.mode in ('active', 'all'):
             raw_active, active_calls, active_raw_by_city = client.get_paginated_by_city(

@@ -18,10 +18,12 @@ import {
 import {
   AlertTriangleIcon,
   ArrowRightIcon,
+  CheckIcon,
   ChevronDownIcon,
   CloseIcon,
   HeartIcon,
   InfoIcon,
+  LoaderIcon,
   PlusIcon,
   SearchIcon,
 } from '@/components/Icons';
@@ -49,6 +51,7 @@ export function AllHomesView() {
     firebaseConfigured,
     selectedId,
     setSelectedId,
+    phoneDetailRequestId,
     savedIds,
     toggleSave,
     newTodayListings,
@@ -61,6 +64,7 @@ export function AllHomesView() {
     mapViewIds,
     setMapViewIds,
     openCheckAddress,
+    activeAddressCheck,
   } = useAppState();
 
   const [filterOpen, setFilterOpen] = useState(false);
@@ -73,6 +77,13 @@ export function AllHomesView() {
     () => filteredListings.find((item) => item.id === selectedId) ?? filteredListings[0] ?? null,
     [filteredListings, selectedId],
   );
+
+  // Open mobile detail sheet immediately when jumped to from CheckAddressModal on phone.
+  useEffect(() => {
+    if (phoneDetailRequestId > 0 && typeof window !== 'undefined' && window.innerWidth < 900) {
+      setPhoneDetailOpen(true);
+    }
+  }, [phoneDetailRequestId]);
 
   // Close mobile detail sheet on Escape
   useEffect(() => {
@@ -299,16 +310,46 @@ export function AllHomesView() {
                 <span>Filter</span>
               </button>
 
-              {firebaseConfigured && (
-                <button
-                  type="button"
-                  className="all-homes-check-btn"
-                  onClick={openCheckAddress}
-                >
-                  <SearchIcon size={14} />
-                  <span>Check address</span>
-                </button>
-              )}
+              {firebaseConfigured && (() => {
+                const checkStatus = activeAddressCheck?.status ?? null;
+                const isChecking = checkStatus === 'starting' || checkStatus === 'running';
+                const isCheckReady = checkStatus === 'ok';
+                const isCheckProblem = checkStatus === 'not_found' || checkStatus === 'error';
+                const checkBtnLabel = isChecking
+                  ? 'Checking…'
+                  : isCheckReady
+                    ? 'Check ready'
+                    : isCheckProblem
+                      ? 'Check failed'
+                      : 'Check address';
+
+                return (
+                  <button
+                    type="button"
+                    className={`all-homes-check-btn${
+                      isChecking
+                        ? ' is-checking'
+                        : isCheckReady
+                          ? ' is-ready'
+                          : isCheckProblem
+                            ? ' is-problem'
+                            : ''
+                    }`}
+                    onClick={openCheckAddress}
+                  >
+                    {isChecking ? (
+                      <LoaderIcon size={14} className="all-homes-check-spin" />
+                    ) : isCheckReady ? (
+                      <CheckIcon size={14} />
+                    ) : isCheckProblem ? (
+                      <AlertTriangleIcon size={14} />
+                    ) : (
+                      <SearchIcon size={14} />
+                    )}
+                    <span>{checkBtnLabel}</span>
+                  </button>
+                );
+              })()}
 
               <label className="all-homes-sort">
                 <span className="all-homes-sort-prefix">Sort:</span>

@@ -601,6 +601,37 @@
     background-color: var(--raised-4);
   }
 
+  .all-homes-check-btn.is-checking {
+    background-color: var(--action-pill);
+    border-color: var(--action-edge);
+    color: var(--action-pale);
+  }
+
+  .all-homes-check-btn.is-ready {
+    background-color: var(--under-bg);
+    border-color: var(--line-strong);
+    color: var(--under);
+  }
+
+  .all-homes-check-btn.is-problem {
+    background-color: var(--problem-box-bg);
+    border-color: var(--problem-box-line);
+    color: var(--problem);
+  }
+
+  @keyframes all-homes-check-rotate {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .all-homes-check-spin {
+    animation: all-homes-check-rotate 900ms linear infinite;
+  }
+
   .all-homes-sort {
     height: var(--tap);
     margin-left: 0;
