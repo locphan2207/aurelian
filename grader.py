@@ -6,12 +6,12 @@ Inputs (data/): Redfin CSVs — homes for sale and homes sold. Zillow ZHVI by ZI
 Outputs (out/): listings.json (every listing graded), test.json (each sold home
 priced from earlier sales only), methods.json (pricing methods compared).
 """
-import csv, glob, json, math, os, statistics as st
+import csv, glob, json, math, os, re, statistics as st
 from datetime import date, datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
-TODAY = date(2026, 12, 13)
+TODAY = date.fromisoformat(os.environ['AS_OF_DATE']) if os.environ.get('AS_OF_DATE') else date.today()
 
 def num(v):
     try: return float(str(v).replace(',', '')) if v not in ('', None) else None
@@ -21,10 +21,16 @@ def parse_date(s):
     try: return datetime.strptime(s, '%B-%d-%Y').date()
     except (ValueError, TypeError): return None
 
+def norm_addr(addr, city):
+    return (re.sub(r'[^a-z0-9]+', '', (addr or '').lower()), re.sub(r'[^a-z0-9]+', '', (city or '').lower()))
+
 URLCOL = 'URL (SEE https://www.redfin.com/buy-a-home/comparative-market-analysis FOR INFO ON PRICING)'
 def load():
-    sold, active = [], []
-    for f in sorted(glob.glob(os.path.join(HERE, 'data', 'redfin', '*.csv'))):
+    sold, active, sources = [], [], set()
+    files = sorted(glob.glob(os.path.join(HERE, 'data', 'redfin', '*.csv'))) + sorted(glob.glob(os.path.join(HERE, 'data', 'rentcast', '*.csv')))
+    for f in files:
+        src = 'redfin' if os.sep + 'redfin' + os.sep in f else 'rentcast'
+        sources.add(src)
         for r in csv.DictReader(open(f)):
             if not r.get('ADDRESS'): continue
             h = {'addr': r['ADDRESS'], 'city': r['CITY'], 'zip': r['ZIP OR POSTAL CODE'][:5],
@@ -33,26 +39,29 @@ def load():
                  'lot': num(r['LOT SIZE']), 'built': num(r['YEAR BUILT']), 'price': num(r['PRICE']),
                  'dom': num(r['DAYS ON MARKET']), 'hoa': num(r['HOA/MONTH']), 'status': r['STATUS'],
                  'url': r.get(URLCOL, ''), 'lat': num(r['LATITUDE']), 'lon': num(r['LONGITUDE']),
-                 'kind': r['SALE TYPE'], 'date': parse_date(r['SOLD DATE'])}
+                 'kind': r['SALE TYPE'], 'date': parse_date(r['SOLD DATE']), 'source': src}
             if h['kind'] == 'PAST SALE':
                 if h['date'] and h['sqft'] and h['price']: sold.append(h)   # undated sales: when is unknown, so unusable
             elif h['kind'] == 'MLS Listing':
                 active.append(h)    # new-construction "plans" are not homes yet
     seen, uniq = set(), []
     for h in active:
-        if h['url'] in seen: continue
-        seen.add(h['url']); uniq.append(h)
-    seen_s, us = set(), []    # the downloads overlap (two Garden Grove sold files, border streets)
+        k = norm_addr(h['addr'], h['city'])
+        if k in seen or (h['url'] and h['url'] in seen): continue
+        seen.add(k)
+        if h['url']: seen.add(h['url'])
+        uniq.append(h)
+    seen_s, us = set(), []    # deduplicate overlapping downloads across sources
     for h in sold:
-        k = h['url'] or (h['addr'], h['date'])
+        k = (*norm_addr(h['addr'], h['city']), h['date'])
         if k in seen_s: continue
         seen_s.add(k); us.append(h)
     sold = us
     for i, h in enumerate(sold): h['id'] = f's{i}'
     for i, h in enumerate(uniq): h['id'] = f'l{i}'
-    return sold, uniq
+    return sold, uniq, sorted(sources)
 
-sold, active = load()
+sold, active, SOURCES = load()
 TAGS = json.load(open(os.path.join(HERE, 'geo', 'tags.json')))   # tools/hazards.py, tools/roads.py
 for h in sold + active: h['tags'] = TAGS.get(h['url'] or h['addr'], {})
 
@@ -252,7 +261,8 @@ for h in active:
     row = {'id': h['id'], 'address': h['addr'], 'city': h['city'], 'zip': h['zip'],
            'type': 'House' if h['type'] == 'SFR' else 'Townhouse', 'beds': h['beds'], 'baths': h['baths'],
            'sqft': h['sqft'], 'lot': h['lot'], 'built': h['built'], 'hoa': h['hoa'],
-           'asking': h['price'], 'days_listed': h['dom'], 'url': h['url'],
+           'asking': h['price'], 'days_listed': h['dom'], 'url': h['url'], 'source': h['source'],
+           'lat': h['lat'], 'lon': h['lon'],
            'estimate': round(v['value'], -3) if v else None, 'estimate_confidence': v['conf'] if v else 'none',
            'comps_used': v['n'] if v else 0, 'comps': v['comps'] if v else None,
            'offer': offer, 'walk_away': round(v['value'] * 1.02, -3) if v else None,
@@ -273,13 +283,12 @@ for h in active:
 graded.sort(key=lambda r: (r['score'] is None, -(r['score'] or 0), r['asking']))
 
 def meta(src):
-    return [{'label': 'grader2.py', 'value': open(__file__).read(), 'type': 'code', 'lang': 'python'},
+    return [{'label': 'grader.py', 'value': open(__file__).read(), 'type': 'code', 'lang': 'python'},
             {'label': 'Input', 'value': src}]
-SRC = ('Redfin MLS downloads made by the user on 2026-12-13: homes for sale in Fountain Valley, Huntington Beach, '
-       'Garden Grove and Westminster; homes sold in Fountain Valley (Dec 2025–Dec 2026), Garden Grove and Westminster '
-       '(Apr–Sep 2026); Zillow ZHVI single-family by ZIP to Oct 2026. Maps: FEMA flood zones (NFHL), California Geological '
-       'Survey liquefaction and tsunami zones, CalGEM oil and gas wells, CAL FIRE fire zones (none here), and major roads '
-       'from Overture Maps (OpenStreetMap data, ODbL).')
+SRC = (f"Graded on {TODAY.isoformat()} from {', '.join(SOURCES) or 'local'} listings/sales "
+       f"({len(active)} active, {len(sold)} sold comps) and Zillow ZHVI single-family by ZIP. "
+       "Maps: FEMA flood zones (NFHL), California Geological Survey liquefaction and tsunami zones, "
+       "CalGEM oil and gas wells, CAL FIRE fire zones, and major roads from Overture Maps (OpenStreetMap, ODbL).")
 json.dump({'rows': graded, 'meta': meta(SRC)}, open(os.path.join(OUT, 'listings.json'), 'w'), indent=1)
 json.dump({'rows': test_rows, 'meta': meta(SRC)}, open(os.path.join(OUT, 'test.json'), 'w'), indent=1)
 json.dump({'rows': [m_spec, m_v2a, m_v2], 'meta': meta(SRC)}, open(os.path.join(OUT, 'methods.json'), 'w'), indent=1)

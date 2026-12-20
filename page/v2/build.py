@@ -11,7 +11,7 @@ URLCOL = 'URL (SEE https://www.redfin.com/buy-a-home/comparative-market-analysis
 load = lambda f: json.load(open(os.path.join(ROOT, 'out', f)))
 
 pos = {}
-for f in glob.glob(os.path.join(ROOT, 'data', 'redfin', '*.csv')):
+for f in sorted(glob.glob(os.path.join(ROOT, 'data', 'redfin', '*.csv'))) + sorted(glob.glob(os.path.join(ROOT, 'data', 'rentcast', '*.csv'))):
     for r in csv.DictReader(open(f)):
         try: pos[r.get(URLCOL) or r['ADDRESS']] = (float(r['LONGITUDE']), float(r['LATITUDE']))
         except (ValueError, KeyError, TypeError): pass

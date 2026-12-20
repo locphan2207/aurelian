@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "aurelian-house-grader",
+    "production": "aurelian-house-grader"
+  }
+}

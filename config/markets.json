@@ -1,0 +1,25 @@
+{
+  "default_market": "oc-west",
+  "markets": {
+    "oc-west": {
+      "name": "West Orange County",
+      "state": "CA",
+      "state_fips": "06",
+      "county_name": "Orange County",
+      "county_fips": "059",
+      "default_zip": "92708",
+      "bbox": [-118.09, 33.63, -117.88, 33.82],
+      "center": {
+        "lat": 33.725,
+        "lon": -117.985,
+        "radius_miles": 8
+      },
+      "cities": [
+        "Fountain Valley",
+        "Huntington Beach",
+        "Garden Grove",
+        "Westminster"
+      ]
+    }
+  }
+}

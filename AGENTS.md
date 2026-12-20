@@ -115,10 +115,11 @@ Results on 13 Dec 2026: 371 listings, 187 scored (17 Excellent, 85 Good). Top: 1
 - `overpass-api.de` doesn't connect through the session proxy; roads come from **Overture Maps** on S3
   (`tools/fetch_roads.py`, pyarrow with the proxy's CA). DuckDB can't load its extensions here.
 - ArcGIS layers used: CA geoportal `GeoscientificInformation/Liquefaction/0`, `Environment/Fire_Severity_Zones/0,1`;
-  Dept. of Conservation `WellSTAR/Wells/0`, `CGS/IW_Tsunami_Hazard_Area/0` (keep `Evacuate = Yes…` only);
-  FEMA NFHL layer 28.
+  Dept. of Conservation `WellSTAR/Wells/0`; CGS ArcGIS Online `CA_Tsunami_Hazard_Area/FeatureServer/0` (keep `Evacuate = Yes…` only; replaced the token-gated `IW_Tsunami_Hazard_Area` on 19 Dec 2026);
+  FEMA NFHL layer 28; NCES `EDGE_GEOCODE_PUBLICSCH_2223/MapServer/0` (public schools); Census `TIGERweb/Tracts_Blocks/MapServer/0`.
+- Automated data pipeline (19 Dec 2026): config-driven markets in `config/markets.json` (starting with `oc-west`), RentCast free API fetcher in `tools/fetch_rentcast.py` (50 calls/mo cap, Zillow links, Redfin-compatible CSVs), Cloud Run Job entrypoint `tools/run_job.py` + `Dockerfile`.
+- Google Cloud project: `aurelian-house-grader` (display name `aurelian`, region `us-west1`, Firestore Native DB + GCS bucket `gs://aurelian-house-grader-data`).
 - GitHub's integration here can't create repositories; the owner creates them.
-- 17 Dec 2026: the tsunami layer (`CGS/IW_Tsunami_Hazard_Area/0`) returned "Token Required"; fetch_public_data.sh stops there. Find a public source.
 
 ## Published pages (claude.ai, private to the owner)
 

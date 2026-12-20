@@ -16,7 +16,7 @@ for k, cls in groups.items():
     segs = [(ft(wkb.loads(r['geometry'])), (r['names'] or {}).get('primary')) for r in t if r['class'] in cls]
     idx[k] = (segs, STRtree([s[0] for s in segs]))
 tags = json.load(open(os.path.join(HERE, 'geo', 'tags.json')))
-for f in glob.glob(os.path.join(HERE, 'data', 'redfin', '*.csv')):
+for f in sorted(glob.glob(os.path.join(HERE, 'data', 'redfin', '*.csv'))) + sorted(glob.glob(os.path.join(HERE, 'data', 'rentcast', '*.csv'))):
     for r in csv.DictReader(open(f)):
         key = r.get(URLCOL) or r['ADDRESS']
         if key not in tags or 'busy_ft' in tags[key]: continue

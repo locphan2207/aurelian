@@ -37,7 +37,7 @@ def flood(p):
     return best
 
 out = {}
-for f in glob.glob(os.path.join(HERE, 'data', 'redfin', '*.csv')):
+for f in sorted(glob.glob(os.path.join(HERE, 'data', 'redfin', '*.csv'))) + sorted(glob.glob(os.path.join(HERE, 'data', 'rentcast', '*.csv'))):
     for r in csv.DictReader(open(f)):
         try: lat, lon = float(r['LATITUDE']), float(r['LONGITUDE'])
         except (ValueError, TypeError): continue
