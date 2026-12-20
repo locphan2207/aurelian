@@ -1,6 +1,8 @@
 .all-homes {
   flex: 1;
   min-height: 0;
+  height: calc(100vh - var(--header-height) - var(--gutter));
+  max-height: calc(100vh - var(--header-height) - var(--gutter));
   display: flex;
   gap: var(--space-8);
   align-items: stretch;
@@ -9,6 +11,7 @@
 .all-homes-left {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -19,30 +22,155 @@
 }
 
 .all-homes-toolbar {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-height: var(--tap);
   flex-wrap: wrap;
 }
 
-.all-homes-count {
+.all-homes-filters-anchor {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+}
+
+.all-homes-filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.all-homes-token {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--pill-phone);
+  padding: 0 var(--space-2) 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background-color: var(--raised-4);
+  color: var(--text);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semi);
+  white-space: nowrap;
+}
+
+.all-homes-token-label {
+  line-height: 1;
+}
+
+.all-homes-token-remove {
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.all-homes-token-remove:hover {
+  background-color: var(--raised-5);
+  color: var(--text);
+}
+
+.all-homes-add-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--pill-phone);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  border: 1.5px dashed var(--line-dashed);
+  color: var(--text-soft);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semi);
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.all-homes-add-filter:hover,
+.all-homes-add-filter.is-open {
+  background-color: var(--raised-3);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.all-homes-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--pill-phone);
+  margin-left: var(--space-2);
   font-size: var(--text-label);
   color: var(--text-soft);
-  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.all-homes-sort-prefix {
+  color: var(--text-soft);
+}
+
+.all-homes-sort-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.all-homes-sort-select {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: var(--space-2) var(--space-8) var(--space-2) var(--space-1);
+  font-size: var(--text-label);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  cursor: pointer;
+  border-radius: var(--radius-small);
+}
+
+.all-homes-sort-select:hover {
+  background-color: var(--raised-2);
+}
+
+.all-homes-sort-select option {
+  background-color: var(--card);
+  color: var(--text);
+}
+
+.all-homes-sort-chevron {
+  position: absolute;
+  right: var(--space-2);
+  pointer-events: none;
+  color: var(--text-soft);
 }
 
 .all-homes-new-pill {
   margin-left: auto;
-  min-height: var(--tap);
-  padding: 0 var(--space-6);
+  min-height: var(--pill-phone);
+  padding: var(--space-2) var(--space-6);
   border-radius: var(--radius-pill);
   background-color: var(--action-pill);
   color: var(--action-pale);
   font-size: var(--text-label);
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  white-space: nowrap;
+  flex: none;
+  transition: opacity 150ms ease;
+}
+
+.all-homes-new-pill:hover {
+  opacity: 0.9;
 }
 
 .all-homes-new-pill strong {
@@ -59,7 +187,85 @@
   padding: var(--space-3) var(--space-6);
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  overflow: visible;
+}
+
+.all-homes-thead,
+.all-homes-row {
+  display: grid;
+  grid-template-columns:
+    calc(var(--chip) + var(--space-10) * 2 + var(--space-9))
+    minmax(0, 1fr)
+    calc(var(--space-10) * 2 + var(--space-8))
+    calc(var(--space-10) * 4 + var(--space-2))
+    calc(var(--space-10) * 4 + var(--space-9))
+    calc(var(--space-10) * 3 + var(--space-4))
+    var(--tap);
+  gap: var(--space-5);
+  align-items: center;
+}
+
+.all-homes-thead {
+  position: relative;
+  z-index: 10;
+  flex: none;
+  height: var(--chip);
+  padding: 0 var(--space-4);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+}
+
+.all-homes-yard-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.all-homes-yard-info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  padding: var(--space-1) 0;
+}
+
+.all-homes-yard-info-btn:hover,
+.all-homes-yard-info-btn:focus-visible {
+  color: var(--text);
+}
+
+.all-homes-tooltip {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 30;
+  width: calc(var(--queue-width) - var(--space-6));
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-small);
+  background-color: var(--neutral-button);
+  color: var(--text-on-fill);
+  font-size: var(--text-label);
+  line-height: var(--line-height);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  box-shadow: var(--shadow-float);
+}
+
+.all-homes-tooltip.is-visible {
+  display: block;
+}
+
+.all-homes-tooltip strong {
+  display: block;
+  font-weight: var(--weight-black);
+  margin-bottom: var(--space-1);
 }
 
 .all-homes-state {
@@ -68,7 +274,7 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding: var(--space-10);
 }
 
@@ -92,23 +298,40 @@
 .all-homes-state-copy {
   font-size: var(--text-body);
   color: var(--text-muted);
+  max-width: var(--card-width);
+}
+
+.all-homes-reset-btn {
+  min-height: var(--tap);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  background-color: var(--neutral-button);
+  color: var(--text-on-fill);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+}
+
+.all-homes-reset-btn:hover {
+  opacity: 0.92;
 }
 
 .all-homes-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  padding-bottom: var(--space-2);
 }
 
 .all-homes-row {
-  display: grid;
-  grid-template-columns: calc(var(--chip) + var(--space-10) * 3) minmax(0, 1fr) auto auto var(--tap);
-  gap: var(--space-5);
-  align-items: center;
   min-height: var(--button);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-box);
   cursor: pointer;
+  flex: none;
+  transition: background-color 120ms ease;
 }
 
 .all-homes-row:hover {
@@ -124,6 +347,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
+  min-width: 0;
 }
 
 .all-homes-chip {
@@ -143,6 +367,7 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-semi);
   color: var(--text-soft);
+  white-space: nowrap;
 }
 
 .all-homes-addr {
@@ -157,9 +382,18 @@
   color: var(--text);
 }
 
-.all-homes-addr span {
+.all-homes-addr-city {
   font-size: var(--text-sm);
   color: var(--text-muted);
+}
+
+.all-homes-addr-phone {
+  display: none;
+}
+
+.all-homes-price-col {
+  display: flex;
+  align-items: center;
 }
 
 .all-homes-price {
@@ -170,9 +404,14 @@
   white-space: nowrap;
 }
 
+.all-homes-vs-phone {
+  display: none;
+}
+
 .all-homes-vs-slot {
   display: flex;
   justify-content: flex-start;
+  min-width: 0;
 }
 
 .all-homes-vs {
@@ -196,9 +435,28 @@
   color: var(--problem);
 }
 
+.all-homes-vs.is-at {
+  background-color: var(--raised-3);
+  color: var(--text-soft);
+}
+
 .all-homes-muted {
   font-size: var(--text-xs);
   color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.all-homes-size {
+  font-size: var(--text-label);
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.all-homes-yard {
+  font-size: var(--text-label);
+  color: var(--text-soft);
+  text-align: right;
+  white-space: nowrap;
 }
 
 .all-homes-heart {
@@ -209,27 +467,73 @@
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.all-homes-heart:hover {
+  background-color: var(--raised-3);
+  color: var(--text);
 }
 
 .all-homes-heart.is-saved {
   color: var(--action);
 }
 
+.all-homes-footer {
+  flex: none;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
 .all-homes-detail-slot {
   display: flex;
   align-items: stretch;
+  flex: none;
+}
+
+.all-homes-phone-sheet-backdrop {
+  display: none;
+}
+
+@media (max-width: 1240px) and (min-width: 900px) {
+  .all-homes-thead,
+  .all-homes-row {
+    grid-template-columns:
+      calc(var(--chip) + var(--space-10) * 2 + var(--space-4))
+      minmax(0, 1fr)
+      calc(var(--space-10) * 2 + var(--space-5))
+      calc(var(--space-10) * 3 + var(--space-8))
+      var(--tap);
+  }
+
+  .all-homes-size,
+  .all-homes-yard,
+  .all-homes-thead > span:nth-child(5),
+  .all-homes-yard-head {
+    display: none;
+  }
 }
 
 @media (max-width: 899px) {
   .all-homes {
-    padding: var(--space-6) var(--gutter-phone);
+    height: auto;
+    max-height: none;
+    padding: var(--space-6) var(--gutter-phone) var(--space-8);
     flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .all-homes-left {
+    gap: var(--space-4);
   }
 
   .all-homes-phone-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
+    gap: var(--space-3);
   }
 
   .all-homes-phone-head h1 {
@@ -241,10 +545,52 @@
   .all-homes-phone-head span {
     font-size: var(--text-label);
     color: var(--text-soft);
+    white-space: nowrap;
   }
 
-  .all-homes-detail-slot {
+  .all-homes-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: var(--space-1);
+    min-height: var(--pill-phone);
+  }
+
+  .all-homes-toolbar::-webkit-scrollbar {
     display: none;
+  }
+
+  .all-homes-filters-anchor {
+    position: static;
+    flex-wrap: nowrap;
+    flex: none;
+  }
+
+  .all-homes-filters {
+    flex-wrap: nowrap;
+  }
+
+  .all-homes-token,
+  .all-homes-add-filter {
+    height: var(--pill-phone);
+    font-size: var(--text-sm);
+  }
+
+  .all-homes-sort {
+    height: var(--pill-phone);
+    margin-left: 0;
+    padding: 0 var(--space-2) 0 var(--space-5);
+    border-radius: var(--radius-pill);
+    background-color: var(--raised-4);
+    font-size: var(--text-sm);
+  }
+
+  .all-homes-new-pill {
+    margin-left: 0;
+    min-height: var(--pill-phone);
+    height: var(--pill-phone);
+    padding: 0 var(--space-5);
+    font-size: var(--text-sm);
   }
 
   .all-homes-frame {
@@ -252,13 +598,75 @@
     border-radius: var(--radius-map-card);
   }
 
+  .all-homes-thead {
+    display: none;
+  }
+
+  .all-homes-list {
+    overflow-y: visible;
+  }
+
   .all-homes-row {
     grid-template-columns: var(--chip) minmax(0, 1fr) auto var(--tap);
     gap: var(--space-4);
+    padding: var(--space-3) var(--space-1) var(--space-3) var(--space-3);
   }
 
   .all-homes-grade-word,
-  .all-homes-vs-slot {
+  .all-homes-addr-city,
+  .all-homes-vs-slot,
+  .all-homes-size,
+  .all-homes-yard {
     display: none;
+  }
+
+  .all-homes-addr-phone {
+    display: block;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
+
+  .all-homes-addr-phone em {
+    font-style: normal;
+    font-weight: var(--weight-semi);
+    color: var(--text-soft);
+  }
+
+  .all-homes-price-col {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-1);
+  }
+
+  .all-homes-vs-phone {
+    display: flex;
+  }
+
+  .all-homes-vs-phone .all-homes-vs {
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--text-xs);
+  }
+
+  .all-homes-detail-slot {
+    display: none;
+  }
+
+  .all-homes-phone-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background-color: var(--overlay);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-top: var(--space-10);
+  }
+
+  .all-homes-phone-sheet {
+    width: 100%;
+    height: 100%;
+    max-height: calc(100vh - var(--space-10));
+    display: flex;
+    flex-direction: column;
   }
 }
