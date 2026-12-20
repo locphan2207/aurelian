@@ -236,6 +236,13 @@
   display: none;
 }
 
+@media (max-width: 1160px) and (min-width: 900px) {
+  .shell-header {
+    grid-template-columns: auto auto 1fr;
+    gap: var(--space-5);
+  }
+}
+
 @media (max-width: 899px) {
   .shell-header {
     display: none;

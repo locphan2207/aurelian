@@ -1,18 +1,25 @@
 .check-addr-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 70;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--gutter-phone);
+  padding:
+    calc(var(--gutter-phone) + env(safe-area-inset-top, 0px))
+    calc(var(--gutter-phone) + env(safe-area-inset-right, 0px))
+    calc(var(--gutter-phone) + env(safe-area-inset-bottom, 0px))
+    calc(var(--gutter-phone) + env(safe-area-inset-left, 0px));
   background-color: var(--overlay);
   backdrop-filter: blur(var(--space-3));
+  overflow-y: auto;
 }
 
 .check-addr-dialog {
   width: 100%;
   max-width: var(--panel-width);
+  max-height: calc(100vh - var(--gutter-phone) * 2);
+  overflow-y: auto;
   padding: var(--space-10);
   border-radius: var(--radius-card);
   background-color: var(--card);
@@ -125,7 +132,7 @@
 }
 
 .check-addr-primary {
-  height: var(--button);
+  min-height: var(--button);
   padding: 0 var(--space-8);
   border-radius: var(--radius-pill);
   background-color: var(--action);
@@ -135,6 +142,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2);
 }
 
 .check-addr-primary:disabled {
@@ -158,4 +166,10 @@
 .check-addr-secondary:hover {
   background-color: var(--raised-3);
   color: var(--text);
+}
+
+@media (max-width: 899px) {
+  .check-addr-dialog {
+    padding: var(--space-8);
+  }
 }

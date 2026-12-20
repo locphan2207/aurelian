@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useAppState } from '@/context/AppStateContext';
 import type { TabId } from '@/types/listing';
 import {
@@ -33,9 +33,9 @@ export function Shell({ children }: ShellProps) {
     authLoading,
     firebaseConfigured,
     openSignInPrompt,
+    openCheckAddress,
     signOutUser,
   } = useAppState();
-  const [checkAddressOpen, setCheckAddressOpen] = useState(false);
 
   const savedCount = savedIds.size;
   const firstName = user?.displayName?.split(' ')[0] ?? user?.email?.split('@')[0] ?? 'Account';
@@ -72,11 +72,11 @@ export function Shell({ children }: ShellProps) {
         </nav>
 
         <div className="shell-actions">
-          {firebaseConfigured && !authLoading && user && (
+          {firebaseConfigured && (
             <button
               type="button"
               className="shell-check-btn"
-              onClick={() => setCheckAddressOpen(true)}
+              onClick={openCheckAddress}
             >
               <SearchIcon size={15} />
               <span>Check address</span>
@@ -183,10 +183,7 @@ export function Shell({ children }: ShellProps) {
       </nav>
 
       <SignInModal />
-      <CheckAddressModal
-        open={checkAddressOpen}
-        onClose={() => setCheckAddressOpen(false)}
-      />
+      <CheckAddressModal />
     </div>
   );
 }

@@ -23,6 +23,7 @@ import {
   HeartIcon,
   InfoIcon,
   PlusIcon,
+  SearchIcon,
 } from '@/components/Icons';
 import './AllHomesView.css';
 
@@ -59,6 +60,7 @@ export function AllHomesView() {
     setSortBy,
     mapViewIds,
     setMapViewIds,
+    openCheckAddress,
   } = useAppState();
 
   const [filterOpen, setFilterOpen] = useState(false);
@@ -296,6 +298,17 @@ export function AllHomesView() {
                 <PlusIcon size={14} />
                 <span>Filter</span>
               </button>
+
+              {firebaseConfigured && (
+                <button
+                  type="button"
+                  className="all-homes-check-btn"
+                  onClick={openCheckAddress}
+                >
+                  <SearchIcon size={14} />
+                  <span>Check address</span>
+                </button>
+              )}
 
               <label className="all-homes-sort">
                 <span className="all-homes-sort-prefix">Sort:</span>
