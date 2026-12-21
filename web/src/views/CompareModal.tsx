@@ -10,6 +10,8 @@ import {
   gradeKey,
   gradeWord,
   listingSourceLabel,
+  PRICE_FLAG_COPY,
+  resolvePriceFlag,
   vsEstimatePct,
 } from '@/lib/format';
 import { computeRateInsights, type RateInsights, type RateMode } from '@/lib/rates';
@@ -18,6 +20,7 @@ import {
   AlertTriangleIcon,
   CloseIcon,
   ExternalLinkIcon,
+  InfoIcon,
   MapIcon,
   PlusIcon,
 } from '@/components/Icons';
@@ -80,7 +83,7 @@ function computeBestIndexes(
   };
 
   const vsSigned = items.map((item) => {
-    if (item.too_cheap) return null;
+    if (resolvePriceFlag(item) === 'too_cheap') return null;
     const vs = vsEstimatePct(item.asking, item.estimate);
     return vs ? vs.signedPct : null;
   });
@@ -390,14 +393,20 @@ export function CompareModal() {
                   </th>
                   {items.map((item, idx) => {
                     const vs = vsEstimatePct(item.asking, item.estimate);
+                    const priceFlag = resolvePriceFlag(item);
                     return (
                       <td key={item.id} className={best.vsUnder === idx ? 'is-best' : undefined}>
                         {!vs ? (
                           <span className="compare-sub-text">—</span>
-                        ) : item.too_cheap ? (
+                        ) : priceFlag === 'too_cheap' ? (
                           <span className="compare-vs is-problem">
                             <AlertTriangleIcon size={14} />
                             <span>{vs.pct}% under: too cheap?</span>
+                          </span>
+                        ) : priceFlag === 'low' ? (
+                          <span className="compare-vs is-caution">
+                            <InfoIcon size={14} />
+                            <span>{vs.pct}% under · priced low</span>
                           </span>
                         ) : vs.direction === 'under' ? (
                           <span className="compare-vs is-under">{vs.label}</span>
@@ -575,18 +584,26 @@ export function CompareModal() {
                   </th>
                   {items.map((item) => {
                     const tags = getListingTags(item);
+                    const priceFlag = resolvePriceFlag(item);
                     return (
                       <td key={item.id}>
                         <div className="compare-tags">
-                          {item.too_cheap && (
-                            <span className="compare-tag is-warn">Too cheap to trust</span>
+                          {priceFlag === 'too_cheap' && (
+                            <span className="compare-tag is-warn">
+                              {PRICE_FLAG_COPY.too_cheap.heading}
+                            </span>
+                          )}
+                          {priceFlag === 'low' && (
+                            <span className="compare-tag is-caution">
+                              {PRICE_FLAG_COPY.low.heading}
+                            </span>
                           )}
                           {tags.map((tag) => (
                             <span key={tag.label} className={`compare-tag is-${tag.variant}`}>
                               {tag.label}
                             </span>
                           ))}
-                          {!item.too_cheap && tags.length === 0 && (
+                          {!priceFlag && tags.length === 0 && (
                             <span className="compare-sub-text">No special flags</span>
                           )}
                         </div>

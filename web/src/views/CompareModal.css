@@ -394,6 +394,11 @@
   color: var(--under);
 }
 
+.compare-vs.is-caution {
+  background-color: var(--caution-bg);
+  color: var(--caution);
+}
+
 .compare-vs.is-problem {
   background-color: var(--problem-bg);
   color: var(--problem);
@@ -488,6 +493,11 @@
 .compare-tag.is-good {
   background-color: var(--under-bg);
   color: var(--under);
+}
+
+.compare-tag.is-caution {
+  background-color: var(--caution-bg);
+  color: var(--caution);
 }
 
 .compare-tag.is-warn {

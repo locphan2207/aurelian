@@ -24,7 +24,7 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore';
-import type { GradeListing, PriceHistoryItem } from '@/types/listing';
+import type { GradeListing, PriceFlag, PriceHistoryItem } from '@/types/listing';
 import { sortListingsDefault } from '@/lib/filter';
 
 export interface FirebaseAppletConfig extends FirebaseOptions {
@@ -150,7 +150,18 @@ function asPriceHistory(value: unknown): PriceHistoryItem[] {
     .map((item) => ({ date: item.date, price: item.price }));
 }
 
+function asPriceFlag(raw: Record<string, unknown>): PriceFlag {
+  if (raw.price_flag === 'low' || raw.price_flag === 'too_cheap') {
+    return raw.price_flag;
+  }
+  if (raw.price_flag === undefined) {
+    return raw.too_cheap ? 'too_cheap' : null;
+  }
+  return null;
+}
+
 function mapGradeDoc(docId: string, raw: Record<string, unknown>): GradeListing {
+  const priceFlag = asPriceFlag(raw);
   return {
     id: docId,
     address: asString(raw.address) ?? 'Unknown address',
@@ -178,7 +189,8 @@ function mapGradeDoc(docId: string, raw: Record<string, unknown>): GradeListing 
     walk_away: asNumber(raw.walk_away),
     score: asNumber(raw.score),
     label: asString(raw.label) ?? 'No score yet',
-    too_cheap: Boolean(raw.too_cheap),
+    too_cheap: Boolean(priceFlag === 'too_cheap' || (raw.price_flag === undefined && raw.too_cheap)),
+    price_flag: priceFlag,
     checks_with_data: asNumber(raw.checks_with_data) ?? 0,
     checks_total: asNumber(raw.checks_total) ?? (raw.p_schools != null ? 7 : 6),
     flags: asString(raw.flags),

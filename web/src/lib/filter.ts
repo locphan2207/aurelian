@@ -1,5 +1,5 @@
 import type { FilterState, GradeListing, SortOption } from '@/types/listing';
-import { computeFreeYard, gradeKey, vsEstimatePct } from '@/lib/format';
+import { computeFreeYard, gradeKey, resolvePriceFlag, vsEstimatePct } from '@/lib/format';
 import { normalizeBargainLevel } from '@/lib/rates';
 
 export function sortListingsDefault(listings: GradeListing[]): GradeListing[] {
@@ -94,7 +94,7 @@ export function filterAndSortListings(
       return false;
     }
 
-    if (filters.hideTooCheap && item.too_cheap) {
+    if (filters.hideTooCheap && resolvePriceFlag(item) === 'too_cheap') {
       return false;
     }
 

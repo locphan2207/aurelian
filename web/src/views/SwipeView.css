@@ -339,9 +339,11 @@
   flex-direction: column;
   gap: var(--space-3);
   min-height: 0;
+  overflow-y: auto;
 }
 
 .swipe-card-address {
+  flex: none;
   font-size: var(--text-address);
   font-weight: var(--weight-black);
   letter-spacing: var(--tracking-display);
@@ -350,11 +352,13 @@
 }
 
 .swipe-card-facts {
+  flex: none;
   font-size: var(--text-body);
   color: var(--text-soft);
 }
 
 .swipe-card-price-row {
+  flex: none;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -380,6 +384,10 @@
 
 .swipe-card-vs.is-under {
   color: var(--under);
+}
+
+.swipe-card-vs.is-caution {
+  color: var(--caution);
 }
 
 .swipe-card-vs.is-problem {
@@ -408,6 +416,11 @@
 .swipe-tag.is-good {
   background-color: var(--under-bg);
   color: var(--under);
+}
+
+.swipe-tag.is-caution {
+  background-color: var(--caution-bg);
+  color: var(--caution);
 }
 
 .swipe-tag.is-warn {
@@ -440,6 +453,12 @@
   color: var(--problem);
 }
 
+.swipe-too-cheap-box.is-caution {
+  background-color: var(--caution-box-bg);
+  border-color: var(--caution-box-line);
+  color: var(--caution);
+}
+
 .swipe-too-cheap-box svg {
   flex: none;
   margin-top: var(--space-1);
@@ -455,6 +474,10 @@
   font-size: var(--text-body);
   font-weight: var(--weight-bold);
   color: var(--problem);
+}
+
+.swipe-too-cheap-box.is-caution strong {
+  color: var(--caution);
 }
 
 .swipe-too-cheap-box span {
@@ -1024,13 +1047,13 @@
   }
 
   .swipe-card-art {
-    height: calc(var(--header-height) * 2 + var(--space-5));
+    height: calc(var(--header-height) * 2 - var(--space-5));
   }
 
   .swipe-card-score {
     left: var(--space-7);
     right: var(--space-7);
-    bottom: var(--space-6);
+    bottom: var(--space-5);
   }
 
   .swipe-card-score strong {
@@ -1038,7 +1061,7 @@
   }
 
   .swipe-card-body {
-    padding: var(--space-7) var(--space-8);
+    padding: var(--space-5) var(--space-7);
     gap: var(--space-2);
   }
 
@@ -1048,6 +1071,20 @@
 
   .swipe-card-price {
     font-size: var(--text-price-ph);
+  }
+
+  .swipe-tag {
+    padding: var(--space-1) var(--space-4);
+    font-size: var(--text-xs);
+  }
+
+  .swipe-too-cheap-box {
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-3);
+  }
+
+  .swipe-too-cheap-box span {
+    font-size: var(--text-xs);
   }
 
   .swipe-controls {

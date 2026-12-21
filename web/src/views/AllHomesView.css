@@ -434,6 +434,11 @@
   color: var(--under);
 }
 
+.all-homes-vs.is-caution {
+  background-color: var(--caution-bg);
+  color: var(--caution);
+}
+
 .all-homes-vs.is-problem {
   background-color: var(--problem-bg);
   color: var(--problem);

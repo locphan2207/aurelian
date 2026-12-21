@@ -1,5 +1,7 @@
 export type GradeKey = 'excellent' | 'good' | 'fair' | 'weak' | 'avoid' | 'unscored';
 
+export type PriceFlag = 'low' | 'too_cheap' | null;
+
 export type TabId = 'swipe' | 'list' | 'map' | 'saved';
 
 export type SortOption =
@@ -50,6 +52,7 @@ export interface GradeListing {
   score: number | null;
   label: string;
   too_cheap: boolean;
+  price_flag?: PriceFlag;
   checks_with_data: number;
   checks_total: number;
   flags: string | null;

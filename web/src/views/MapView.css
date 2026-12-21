@@ -993,9 +993,19 @@
     color: var(--under);
   }
 
+  .map-phone-card-vs.is-caution {
+    background-color: var(--caution-bg);
+    color: var(--caution);
+  }
+
   .map-phone-card-vs.is-problem {
     background-color: var(--problem-bg);
     color: var(--problem);
+  }
+
+  .map-phone-card-vs.is-neutral {
+    background-color: var(--raised-4);
+    color: var(--text-soft);
   }
 
   .map-phone-card-muted {

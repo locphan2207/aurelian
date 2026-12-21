@@ -7,6 +7,8 @@ import {
   gradeWord,
   listingSourceLabel,
   parseComps,
+  PRICE_FLAG_COPY,
+  resolvePriceFlag,
   vsEstimatePct,
 } from '@/lib/format';
 import { computeRateInsights, formatMissPct } from '@/lib/rates';
@@ -15,6 +17,7 @@ import {
   CloseIcon,
   ExternalLinkIcon,
   HeartIcon,
+  InfoIcon,
 } from '@/components/Icons';
 import { buildDetailTags, sanitizePlainReason } from '@/components/allhomes/plainText';
 import { RateBargainCard } from '@/components/RateBargainCard';
@@ -55,6 +58,7 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
   const saved = savedIds.has(listing.id);
   const inCompare = compareIds.includes(listing.id);
   const vs = vsEstimatePct(listing.asking, listing.estimate);
+  const priceFlag = resolvePriceFlag(listing);
 
   const facts = [
     listing.city,
@@ -167,7 +171,7 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
                 assign a score yet.
               </p>
             </div>
-          ) : listing.too_cheap ? (
+          ) : priceFlag === 'too_cheap' ? (
             <div className="detail-too-cheap-wrap">
               {vs && (
                 <p className="detail-verdict detail-verdict-problem">
@@ -181,11 +185,27 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
               <div className="detail-too-cheap-box" role="note">
                 <AlertTriangleIcon size={18} className="detail-too-cheap-icon" />
                 <div className="detail-too-cheap-copy">
-                  <strong>Too cheap to trust.</strong>
+                  <strong>{PRICE_FLAG_COPY.too_cheap.heading}.</strong>
+                  <span>{PRICE_FLAG_COPY.too_cheap.body}</span>
+                </div>
+              </div>
+            </div>
+          ) : priceFlag === 'low' ? (
+            <div className="detail-too-cheap-wrap">
+              {vs && (
+                <p className="detail-verdict detail-verdict-caution">
+                  <InfoIcon size={15} />
                   <span>
-                    Big discounts usually hide a catch. Ask the agent why: damage, a tenant, a
-                    bank sale?
+                    Asking is <strong>{vs.pct}% under</strong> what {listing.comps_used} nearby{' '}
+                    {compsVerb} it&apos;s worth · priced low
                   </span>
+                </p>
+              )}
+              <div className="detail-too-cheap-box is-caution" role="note">
+                <InfoIcon size={18} className="detail-too-cheap-icon" />
+                <div className="detail-too-cheap-copy">
+                  <strong>{PRICE_FLAG_COPY.low.heading}.</strong>
+                  <span>{PRICE_FLAG_COPY.low.body}</span>
                 </div>
               </div>
             </div>
