@@ -2,8 +2,8 @@
 # Downloads every public input: Zillow's ZIP home values & rents, Freddie Mac 30-yr mortgage rates,
 # hazard maps, roads, schools, Census tracts, and optional infrastructure overlays. ~2 minutes.
 # Needs these hosts allowed: files.zillowstatic.com, www.freddiemac.com, gis.conservation.ca.gov,
-# services.gis.ca.gov, services.arcgis.com, services2.arcgis.com, hazards.fema.gov, nces.ed.gov,
-# tigerweb.geo.census.gov, api.census.gov, and *.amazonaws.com.
+# services.gis.ca.gov, services.arcgis.com, services2.arcgis.com, services3.arcgis.com,
+# hazards.fema.gov, nces.ed.gov, tigerweb.geo.census.gov, api.census.gov, and *.amazonaws.com.
 set -euo pipefail
 cd "$(dirname "$0")/.."; mkdir -p data geo
 
@@ -33,5 +33,6 @@ python3 $T https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/2
 python3 $T https://nces.ed.gov/opengis/rest/services/K12_School_Locations/EDGE_GEOCODE_PUBLICSCH_2223/MapServer/0 geo/schools.json
 python3 $T https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/0 geo/tracts.json "STATE='06' AND COUNTY='059'"
 python3 tools/fetch_census.py
+python3 tools/fetch_schools_cde.py || echo "fetch_public_data: fetch_schools_cde.py skipped" >&2
 python3 tools/fetch_roads.py
 if [ -f tools/fetch_infra.py ]; then python3 tools/fetch_infra.py; fi
