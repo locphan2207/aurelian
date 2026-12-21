@@ -97,7 +97,11 @@ def load_homes(tags):
 
 def tag_roads(tags, homes):
     seg_path = os.path.join(HERE, 'geo', 'segments.parquet')
+    if not os.path.exists(seg_path):
+        return False
     t = pq.read_table(seg_path, columns=['class', 'names', 'geometry'])
+    if t.num_rows == 0:
+        return False
     cls_list = t['class'].to_pylist()
     names_list = [(n or {}).get('primary') for n in t['names'].to_pylist()]
     geoms = load_wkb_ft(t['geometry'])
@@ -214,6 +218,7 @@ def tag_roads(tags, homes):
                     bearing = (math.degrees(math.atan2(dx, dy)) + 360.0) % 360.0
                     yard_dir = DIRS[int(((bearing + 22.5) % 360.0) // 45.0)]
         rec['yard_dir'] = yard_dir
+    return True
 
 
 def tag_nearest_layer(tags, homes, filename, keep_classes, field_name):
@@ -303,32 +308,249 @@ def tag_buildings(tags, homes):
     return True
 
 
+GROCERY_BRANDS = (
+    "trader joe's", 'trader joes', 'whole foods', 'sprouts', 'ralphs', 'albertsons', 'vons',
+    'stater bros', 'costco', 'aldi', 'target', '99 ranch', 'h mart', 'hmart', 'shun fat',
+    'seiwa', 'northgate', "mother's market", 'mothers market', 'smart & final',
+    'amazon fresh', 'grocery outlet', 'mitsuwa', 'tokyo central', 'tokyo mart',
+    'walmart supercenter', 'walmart neighborhood', 'pavilions', "gelson's", 'gelsons',
+    'bristol farms', 'food 4 less', 'el super', 'superior grocers', 'dalat supermarket',
+    'abc supermarket', 'saigon city marketplace', 'marukai', 'zion market', 'super king',
+    'vallarta', 'cardenas', 'winco', "sam's club", 'sams club',
+)
+GROCERY_EXCL_WORDS = (
+    'liquor', 'mini mart', 'minimart', 'food court', 'gas', 'fuel', 'optical', 'pharmacy',
+    'tire', 'hearing', 'photo', 'cafe', 'bistro', 'starbucks', 'coffee', 'bakery', 'deli',
+    'floral', 'flower', 'bank', 'atm', 'wireless', 'mobile', 't-mobile', 'verizon',
+    'convenience', 'smoke', 'vape', 'tobacco', 'car wash', 'auto', 'clinic', 'dental',
+    'travel', 'business center', 'corporate', 'office', 'distribution', 'distributor',
+    'supply', 'supplies', 'wholesale', ' at ', ' in ', 'restaurant', 'sushi', 'chocolate',
+    'chocolatier', 'daiso', 'pavilions place', 'wellness', 'nutrition',
+)
+GROCERY_VALID_BC = {
+    'food_and_beverage_store', 'supermarket', 'grocery_store',
+    'department_store', 'discount_store', 'wholesaler', 'shopping',
+}
+GROCERY_VALID_TAX = {
+    'grocery_store', 'specialty_foods_store', 'health_food_store',
+    'wholesale_grocer', 'warehouse_club_store', 'department_store',
+    'discount_store', 'shopping',
+}
+GROCERY_EXCL_TAX = {'beer_wine_spirits_store', 'liquor_store', 'convenience_store', 'gas_station', 'pharmacy'}
+GROCERY_HIGH_TAX = {'supermarket', 'asian_grocery_store', 'korean_grocery_store', 'mexican_grocery_store'}
+MALL_TAX = {'shopping_mall', 'shopping_center', 'outlet_mall'}
+MALL_EXCL_WORDS = (' in ', 'repair', 'studio', 'salon', 'clinic', 'dental')
+DINING_BC = {
+    'restaurant', 'cafe', 'coffee_shop', 'fast_food_restaurant', 'casual_eatery',
+    'bakery', 'bar', 'smoothie_juice_bar', 'dessert_shop', 'ice_cream_shop',
+}
+PARK_MIN_DEG2 = 1.8e-7  # ~0.5 acre at OC latitude
+
+
+def tag_places(tags, homes):
+    path = os.path.join(HERE, 'geo', 'places.parquet')
+    if not os.path.exists(path):
+        return False
+    t = pq.read_table(
+        path,
+        columns=['names', 'brand', 'basic_category', 'taxonomy', 'confidence', 'operating_status', 'geometry'],
+    )
+    if t.num_rows == 0:
+        return False
+
+    names = [(n or {}).get('primary') or '' for n in t['names'].to_pylist()]
+    brands = [((b or {}).get('names') or {}).get('primary') or '' for b in t['brand'].to_pylist()]
+    bcs = t['basic_category'].to_pylist()
+    tax_p = [(tx or {}).get('primary') or '' for tx in t['taxonomy'].to_pylist()]
+    confs = [float(c) if c is not None else 0.0 for c in t['confidence'].to_pylist()]
+    stats = t['operating_status'].to_pylist()
+    geoms = load_wkb_ft(t['geometry'])
+    del t
+
+    super_cand = []
+    mall_idx = []
+    dining_idx = []
+    for i, (n, b, bc, tp, c, st) in enumerate(zip(names, brands, bcs, tax_p, confs, stats)):
+        if st != 'open':
+            continue
+        nl = n.lower()
+        bl = b.lower()
+
+        # 1. Verified supermarkets
+        if c >= 0.78 and n and tp not in GROCERY_EXCL_TAX:
+            comb = f'{nl} {bl}'
+            if not any(w in comb for w in GROCERY_EXCL_WORDS):
+                brand_hit = any(br in bl for br in GROCERY_BRANDS) if bl else False
+                name_hit = any(br in nl for br in GROCERY_BRANDS)
+                is_known = brand_hit or (name_hit and not bl)
+                if is_known and (bc in GROCERY_VALID_BC or tp in GROCERY_VALID_TAX):
+                    if 'costco' in comb and tp not in ('wholesale_grocer', 'warehouse_club_store', 'grocery_store'):
+                        pass
+                    elif 'target' in comb and tp not in ('department_store', 'discount_store', 'grocery_store'):
+                        pass
+                    else:
+                        super_cand.append(i)
+                elif tp in GROCERY_HIGH_TAX and c >= 0.90:
+                    super_cand.append(i)
+
+        # 2. Verified shopping malls / centers
+        if c >= 0.75 and n and tp in MALL_TAX and not any(w in nl for w in MALL_EXCL_WORDS):
+            mall_idx.append(i)
+
+        # 3. Walkable open dining (restaurants, cafes, bakeries)
+        if c >= 0.70 and (bc in DINING_BC or 'bakery' in tp or 'restaurant' in tp or 'cafe' in tp):
+            dining_idx.append(i)
+
+    # Spatial dedup for duplicate supermarket POIs within ~450 ft with matching name prefix
+    super_idx = []
+    for i in sorted(super_cand, key=lambda j: -confs[j]):
+        g = geoms[i]
+        nm = (brands[i] or names[i]).lower()[:10]
+        if any(
+            abs(g.x - geoms[k].x) < 450.0
+            and abs(g.y - geoms[k].y) < 450.0
+            and (brands[k] or names[k]).lower()[:10] == nm
+            for k in super_idx
+        ):
+            continue
+        super_idx.append(i)
+
+    super_geoms = geoms[super_idx] if super_idx else None
+    super_names = [names[i] for i in super_idx]
+    super_tree = STRtree(super_geoms) if super_idx else None
+
+    mall_geoms = geoms[mall_idx] if mall_idx else None
+    mall_names = [names[i] for i in mall_idx]
+    mall_tree = STRtree(mall_geoms) if mall_idx else None
+
+    dining_geoms = geoms[dining_idx] if dining_idx else None
+    dining_tree = STRtree(dining_geoms) if dining_idx else None
+
+    for key, p, _, _ in homes:
+        rec = tags[key]
+        if super_tree is not None:
+            si = int(super_tree.nearest(p))
+            rec['grocery_mi'] = round(float(super_geoms[si].distance(p)) / 5280.0, 2)
+            rec['grocery_name'] = super_names[si]
+            rec['groceries_1mi'] = int(len(super_tree.query(p, predicate='dwithin', distance=5280.0)))
+        else:
+            rec['grocery_mi'] = None
+            rec['grocery_name'] = None
+            rec['groceries_1mi'] = 0
+
+        if mall_tree is not None:
+            mi = int(mall_tree.nearest(p))
+            rec['mall_mi'] = round(float(mall_geoms[mi].distance(p)) / 5280.0, 2)
+            rec['mall_name'] = mall_names[mi]
+        else:
+            rec['mall_mi'] = None
+            rec['mall_name'] = None
+
+        rec['dining_half_mi'] = (
+            int(len(dining_tree.query(p, predicate='dwithin', distance=2640.0)))
+            if dining_tree is not None
+            else 0
+        )
+
+    return True
+
+
+def tag_land_use(tags, homes):
+    path = os.path.join(HERE, 'geo', 'land_use.parquet')
+    if not os.path.exists(path):
+        return False
+    t = pq.read_table(path, columns=['subtype', 'class', 'names', 'geometry'])
+    if t.num_rows == 0:
+        return False
+
+    subs = t['subtype'].to_pylist()
+    clss = t['class'].to_pylist()
+    names = [(n or {}).get('primary') for n in t['names'].to_pylist()]
+    raw_geoms = shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False))
+    del t
+    raw_areas = shapely.area(raw_geoms)
+    geoms = shapely.transform(raw_geoms, to_ft_coords)
+    del raw_geoms
+
+    park_idx = [
+        i for i, (s, c, a) in enumerate(zip(subs, clss, raw_areas))
+        if (c in ('park', 'recreation_ground') or s == 'park') and float(a) >= PARK_MIN_DEG2
+    ]
+    retail_idx = [
+        i for i, (s, c) in enumerate(zip(subs, clss))
+        if (s, c) in (('developed', 'retail'), ('developed', 'commercial'))
+    ]
+    ind_idx = [
+        i for i, (s, c) in enumerate(zip(subs, clss))
+        if (s, c) == ('developed', 'industrial')
+    ]
+
+    park_geoms = geoms[park_idx] if park_idx else None
+    park_names = [names[i] for i in park_idx]
+    park_tree = STRtree(park_geoms) if park_idx else None
+
+    retail_geoms = geoms[retail_idx] if retail_idx else None
+    retail_tree = STRtree(retail_geoms) if retail_idx else None
+
+    ind_geoms = geoms[ind_idx] if ind_idx else None
+    ind_tree = STRtree(ind_geoms) if ind_idx else None
+
+    for key, p, _, _ in homes:
+        rec = tags[key]
+        if park_tree is not None:
+            pi = int(park_tree.nearest(p))
+            rec['park_ft'] = round(float(park_geoms[pi].distance(p)))
+            rec['park_name'] = park_names[pi]
+        else:
+            rec['park_ft'] = None
+            rec['park_name'] = None
+
+        rec['retail_adj_ft'] = (
+            round(float(retail_geoms[int(retail_tree.nearest(p))].distance(p)))
+            if retail_tree is not None
+            else None
+        )
+        rec['industrial_ft'] = (
+            round(float(ind_geoms[int(ind_tree.nearest(p))].distance(p)))
+            if ind_tree is not None
+            else None
+        )
+
+    return True
+
+
 def main():
     tags_path = os.path.join(HERE, 'geo', 'tags.json')
     with open(tags_path) as fp:
         tags = json.load(fp)
     homes = load_homes(tags)
 
-    tag_roads(tags, homes)
+    has_roads = tag_roads(tags, homes)
     gc.collect()
     has_rail = tag_nearest_layer(tags, homes, 'rail.parquet', RAIL_CLASSES, 'rail_ft')
     has_power = tag_nearest_layer(tags, homes, 'power.parquet', HV_POWER_CLASSES, 'hv_power_ft')
     gc.collect()
     has_bldgs = tag_buildings(tags, homes)
+    gc.collect()
+    has_places = tag_places(tags, homes)
+    gc.collect()
+    has_lu = tag_land_use(tags, homes)
 
     with open(tags_path, 'w') as fp:
         json.dump(tags, fp)
 
     v = list(tags.values())
-    parts = [
-        f"busy<=150 {sum(1 for x in v if x.get('busy_ft') is not None and x['busy_ft'] <= 150)}",
-        f"busy<=250 {sum(1 for x in v if x.get('busy_ft') is not None and x['busy_ft'] <= 250)}",
-        f"freeway<=500 {sum(1 for x in v if x.get('freeway_ft') is not None and x['freeway_ft'] <= 500)}",
-        f"freeway<=1000 {sum(1 for x in v if x.get('freeway_ft') is not None and x['freeway_ft'] <= 1000)}",
-        f"corner {sum(1 for x in v if x.get('corner_lot'))}",
-        f"cul_de_sac {sum(1 for x in v if x.get('cul_de_sac'))}",
-        f"yard_dir {sum(1 for x in v if x.get('yard_dir'))}",
-    ]
+    parts = []
+    if has_roads:
+        parts.extend([
+            f"busy<=150 {sum(1 for x in v if x.get('busy_ft') is not None and x['busy_ft'] <= 150)}",
+            f"busy<=250 {sum(1 for x in v if x.get('busy_ft') is not None and x['busy_ft'] <= 250)}",
+            f"freeway<=500 {sum(1 for x in v if x.get('freeway_ft') is not None and x['freeway_ft'] <= 500)}",
+            f"freeway<=1000 {sum(1 for x in v if x.get('freeway_ft') is not None and x['freeway_ft'] <= 1000)}",
+            f"corner {sum(1 for x in v if x.get('corner_lot'))}",
+            f"cul_de_sac {sum(1 for x in v if x.get('cul_de_sac'))}",
+            f"yard_dir {sum(1 for x in v if x.get('yard_dir'))}",
+        ])
     if has_rail:
         parts.append(f"rail<=300 {sum(1 for x in v if x.get('rail_ft') is not None and x['rail_ft'] <= 300)}")
     if has_power:
@@ -338,6 +560,13 @@ def main():
         parts.append(f"lidar_h {sum(1 for x in v if x.get('lidar_height_m') is not None)}")
         parts.append(f"2+story {sum(1 for x in v if (x.get('est_stories') or 0) >= 2)}")
         parts.append(f"detached {sum(1 for x in v if x.get('detached_struct_sqft') is not None)}")
+    if has_places:
+        parts.append(f"grocery<=1mi {sum(1 for x in v if x.get('grocery_mi') is not None and x['grocery_mi'] <= 1.0)}")
+        parts.append(f"mall<=1.5mi {sum(1 for x in v if x.get('mall_mi') is not None and x['mall_mi'] <= 1.5)}")
+    if has_lu:
+        parts.append(f"park<=1320ft {sum(1 for x in v if x.get('park_ft') is not None and x['park_ft'] <= 1320)}")
+        parts.append(f"retail<=150ft {sum(1 for x in v if x.get('retail_adj_ft') is not None and x['retail_adj_ft'] <= 150)}")
+        parts.append(f"ind<=250ft {sum(1 for x in v if x.get('industrial_ft') is not None and x['industrial_ft'] <= 250)}")
     print(' '.join(parts))
 
 
