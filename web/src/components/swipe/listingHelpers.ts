@@ -33,8 +33,36 @@ export function getListingTags(listing: GradeListing): ListingTag[] {
   const tags: ListingTag[] = [];
   const freeYard = computeFreeYard(listing);
 
+  if (listing.school_score != null && listing.school_score >= 85) {
+    const highSchool = listing.high_school?.trim();
+    tags.push({
+      label: highSchool ? `Top-rated schools (${highSchool})` : 'Top-rated schools',
+      variant: 'good',
+    });
+  }
+
   if (freeYard != null && freeYard >= 2500) {
     tags.push({ label: 'Room for backyard unit (ADU)', variant: 'good' });
+  }
+
+  if (listing.park_ft != null && listing.park_ft <= 1320) {
+    const parkName = listing.park_name?.trim();
+    tags.push({
+      label: parkName ? `Walk to ${parkName}` : 'Walk to nearby park',
+      variant: 'good',
+    });
+  }
+
+  if (
+    listing.grocery_mi != null &&
+    listing.grocery_mi <= 0.5 &&
+    (listing.retail_adj_ft == null || listing.retail_adj_ft > 150)
+  ) {
+    const groceryName = listing.grocery_name?.trim();
+    tags.push({
+      label: groceryName ? `Near ${groceryName} & shops` : 'Near groceries & shops',
+      variant: 'good',
+    });
   }
 
   if (listing.cul_de_sac) {
@@ -52,9 +80,19 @@ export function getListingTags(listing: GradeListing): ListingTag[] {
     listing.p_road >= 90 &&
     (listing.busy_ft == null || listing.busy_ft > 300) &&
     (listing.rail_ft == null || listing.rail_ft > 300) &&
-    (listing.hv_power_ft == null || listing.hv_power_ft > 300)
+    (listing.hv_power_ft == null || listing.hv_power_ft > 300) &&
+    (listing.retail_adj_ft == null || listing.retail_adj_ft > 150) &&
+    (listing.industrial_ft == null || listing.industrial_ft > 250)
   ) {
     tags.push({ label: 'Quiet street', variant: 'good' });
+  }
+
+  if (listing.retail_adj_ft != null && listing.retail_adj_ft <= 150) {
+    tags.push({ label: 'Backs onto strip-mall lot', variant: 'warn' });
+  }
+
+  if (listing.industrial_ft != null && listing.industrial_ft <= 250) {
+    tags.push({ label: 'Next to industrial zone', variant: 'warn' });
   }
 
   if (listing.recent_flip) {

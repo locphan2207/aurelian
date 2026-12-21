@@ -118,6 +118,27 @@ export interface GradeListing {
   net_monthly_with_adu?: number | null;
   breakeven_rate?: number | null;
   zip_rent_growth_pct?: number | null;
+
+  // Optional 7-check school, neighborhood, park, grocery/mall, and adjacency fields
+  p_schools?: number | null;
+  why_schools?: string | null;
+  school_score?: number | null;
+  elem_school?: string | null;
+  mid_school?: string | null;
+  high_school?: string | null;
+  school_district?: string | null;
+  tract_owner_pct?: number | null;
+  tract_vacancy_pct?: number | null;
+  park_ft?: number | null;
+  park_name?: string | null;
+  grocery_mi?: number | null;
+  grocery_name?: string | null;
+  groceries_1mi?: number | null;
+  mall_mi?: number | null;
+  mall_name?: string | null;
+  dining_half_mi?: number | null;
+  retail_adj_ft?: number | null;
+  industrial_ft?: number | null;
 }
 
 export interface FilterState {
@@ -136,6 +157,7 @@ export interface FilterState {
   strongBargainOnly: boolean;
   hideRecentFlips: boolean;
   hideNuisances: boolean;
+  topSchoolsOnly: boolean;
   searchQuery: string;
 }
 
@@ -155,5 +177,6 @@ export const DEFAULT_FILTERS: FilterState = {
   strongBargainOnly: false,
   hideRecentFlips: false,
   hideNuisances: false,
+  topSchoolsOnly: false,
   searchQuery: '',
 };

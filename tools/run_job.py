@@ -35,7 +35,7 @@ CSV_FIELDS = [
     'YEAR BUILT', 'DAYS ON MARKET', 'HOA/MONTH', 'STATUS', URLCOL, 'LATITUDE', 'LONGITUDE',
     'ORIGINAL_PRICE', 'PRICE_CUTS', 'LISTED_DATE', 'LAST_SALE_DATE', 'LAST_SALE_PRICE', 'HAS_POOL',
 ]
-MARKET_FILES = ('zhvi_sfr.csv', 'zori.csv', 'pmms_history.csv', 'census_income.json')
+MARKET_FILES = ('zhvi_sfr.csv', 'zori.csv', 'pmms_history.csv', 'census_income.json', 'school_ratings.json')
 OPTIONAL_GEO_FILES = ('buildings.parquet', 'rail.parquet', 'power.parquet')
 MAP_MAX_AGE_DAYS = 30
 

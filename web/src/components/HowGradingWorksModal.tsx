@@ -125,11 +125,11 @@ export function HowGradingWorksModal() {
             </div>
           </section>
 
-          {/* Step 2: The 6 checks */}
+          {/* Step 2: The 7 checks */}
           <section className="how-step">
             <div className="how-step-head">
               <span className="how-step-num">2</span>
-              <h3>The 6 checks on every home card (100% total)</h3>
+              <h3>The 7 checks on every home card (100% total)</h3>
             </div>
             <ul className="how-checks-list">
               {CHECK_META.map((check) => (
@@ -142,6 +142,13 @@ export function HowGradingWorksModal() {
                 </li>
               ))}
             </ul>
+            <p className="how-step-note">
+              <strong>Schools, parks &amp; everyday shops:</strong> Each home is scored on its
+              exact assigned Elementary, Middle, and High school ratings, neighborhood homeowner %,
+              walkable parks, and a quick 0.2–1.2 mile trip to supermarkets and shopping centers.
+              Backing directly onto a strip-mall parking lot or industrial warehouse lowers the
+              score because noise, lights, and truck traffic hurt resale.
+            </p>
             <p className="how-step-note">
               If fewer than 3 normal nearby home sales (skipping foreclosures and family hand-offs)
               closed within 1 mile in the past year, we show{' '}
