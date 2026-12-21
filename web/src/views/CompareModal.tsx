@@ -530,7 +530,7 @@ export function CompareModal() {
                   })}
                 </tr>
 
-                {/* Six weighted checks (canonical positive titles + score + gradeWord) */}
+                {/* Seven weighted checks (canonical positive titles + score + gradeWord) */}
                 {CHECK_META.map((meta, metaIdx) => (
                   <tr key={meta.key}>
                     <th scope="row" className="compare-row-label">

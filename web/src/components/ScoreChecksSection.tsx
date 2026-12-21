@@ -23,7 +23,7 @@ export function ScoreChecksSection({ listing, compact = false }: ScoreChecksSect
 
   const subtitleText = isUnscored
     ? 'Fewer than 3 normal nearby home sales within 1 mile in the past year'
-    : 'Six checks combined · Higher out of 100 is always better';
+    : 'Seven checks totaling 100% · Higher out of 100 is always better';
 
   return (
     <section
@@ -52,7 +52,7 @@ export function ScoreChecksSection({ listing, compact = false }: ScoreChecksSect
             <strong>
               Overall score held to {capInfo.score} {capInfo.gradeLabel}:
             </strong>{' '}
-            The 6 checks below add up to {capInfo.rawWeighted}, <strong>but</strong> homes{' '}
+            The 7 checks below add up to {capInfo.rawWeighted}, <strong>but</strong> homes{' '}
             {capInfo.reason} are capped at {capInfo.score} {capInfo.gradeLabel} because major
             location or safety issues are hard to fix later.
           </p>

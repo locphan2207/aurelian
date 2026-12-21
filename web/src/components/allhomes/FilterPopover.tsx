@@ -343,8 +343,18 @@ export function FilterPopover({
           </div>
 
           <div className="filter-section">
-            <span className="filter-label">Bargain &amp; safety filters</span>
+            <span className="filter-label">Schools, bargain &amp; safety filters</span>
             <div className="filter-toggles">
+              <label className="filter-toggle-row">
+                <input
+                  type="checkbox"
+                  checked={filters.topSchoolsOnly}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, topSchoolsOnly: e.target.checked }))
+                  }
+                />
+                <span>Top-rated assigned schools only (80+)</span>
+              </label>
               <label className="filter-toggle-row">
                 <input
                   type="checkbox"
@@ -373,7 +383,7 @@ export function FilterPopover({
                     setFilters((prev) => ({ ...prev, hideNuisances: e.target.checked }))
                   }
                 />
-                <span>Hide train tracks, power towers &amp; oil wells</span>
+                <span>Hide train tracks, power towers, oil wells &amp; industrial lots</span>
               </label>
               <label className="filter-toggle-row">
                 <input

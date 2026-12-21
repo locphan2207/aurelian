@@ -35,6 +35,7 @@ export function hasNuisanceFlag(item: GradeListing): boolean {
   if (item.hv_power_ft != null && item.hv_power_ft <= 300) return true;
   if (item.active_well_ft != null && item.active_well_ft <= 300) return true;
   if (item.well_ft != null && item.well_ft <= 300) return true;
+  if (item.industrial_ft != null && item.industrial_ft <= 250) return true;
   return false;
 }
 
@@ -106,6 +107,10 @@ export function filterAndSortListings(
     }
 
     if (filters.hideNuisances && hasNuisanceFlag(item)) {
+      return false;
+    }
+
+    if (filters.topSchoolsOnly && (item.school_score ?? item.p_schools ?? 0) < 80) {
       return false;
     }
 
