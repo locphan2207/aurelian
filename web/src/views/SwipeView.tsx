@@ -7,6 +7,8 @@ import {
   gradeKey,
   gradeWord,
   isNewToday,
+  PRICE_FLAG_COPY,
+  resolvePriceFlag,
   vsEstimatePct,
 } from '@/lib/format';
 import {
@@ -190,6 +192,7 @@ function SwipeCard({
 }: SwipeCardProps) {
   const gKey = gradeKey(listing.score);
   const vs = vsEstimatePct(listing.asking, listing.estimate);
+  const priceFlag = resolvePriceFlag(listing);
   const tags = getListingTags(listing).slice(0, 3);
   const newFlag = isNewToday(listing);
 
@@ -270,10 +273,15 @@ function SwipeCard({
 
         <div className="swipe-card-price-row">
           <strong className="swipe-card-price">{fmtFullPrice(listing.asking)}</strong>
-          {vs && listing.too_cheap ? (
+          {vs && priceFlag === 'too_cheap' ? (
             <span className="swipe-card-vs is-problem">
               <AlertTriangleIcon size={15} />
               <span>{vs.pct}% under: too cheap?</span>
+            </span>
+          ) : vs && priceFlag === 'low' ? (
+            <span className="swipe-card-vs is-caution">
+              <InfoIcon size={15} />
+              <span>{vs.pct}% under · priced low</span>
             </span>
           ) : vs && vs.direction === 'under' ? (
             <span className="swipe-card-vs is-under">{vs.pct}% under estimate</span>
@@ -294,15 +302,20 @@ function SwipeCard({
           </div>
         )}
 
-        {listing.too_cheap ? (
+        {priceFlag === 'too_cheap' ? (
           <div className="swipe-too-cheap-box" role="status">
             <AlertTriangleIcon size={18} />
             <div>
-              <strong>Too cheap to trust</strong>
-              <span>
-                Big discounts usually hide a catch. Ask the agent why: damage, a tenant, a bank
-                sale?
-              </span>
+              <strong>{PRICE_FLAG_COPY.too_cheap.heading}</strong>
+              <span>{PRICE_FLAG_COPY.too_cheap.body}</span>
+            </div>
+          </div>
+        ) : priceFlag === 'low' ? (
+          <div className="swipe-too-cheap-box is-caution" role="note">
+            <InfoIcon size={18} />
+            <div>
+              <strong>{PRICE_FLAG_COPY.low.heading}</strong>
+              <span>{PRICE_FLAG_COPY.low.body}</span>
             </div>
           </div>
         ) : (

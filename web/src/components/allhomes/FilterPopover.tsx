@@ -413,7 +413,7 @@ export function FilterPopover({
                     setFilters((prev) => ({ ...prev, hideTooCheap: e.target.checked }))
                   }
                 />
-                <span>Hide too cheap to trust (&gt;20% under estimate)</span>
+                <span>Hide too cheap to trust (30%+ &amp; $400K+ under)</span>
               </label>
             </div>
           </div>

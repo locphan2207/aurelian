@@ -1,4 +1,27 @@
-import type { CompItem, GradeKey, GradeListing } from '@/types/listing';
+import type { CompItem, GradeKey, GradeListing, PriceFlag } from '@/types/listing';
+
+export function resolvePriceFlag(
+  listing: Pick<GradeListing, 'price_flag' | 'too_cheap'>,
+): PriceFlag {
+  if (listing.price_flag === 'low' || listing.price_flag === 'too_cheap') {
+    return listing.price_flag;
+  }
+  if (listing.price_flag === undefined && listing.too_cheap) {
+    return 'too_cheap';
+  }
+  return null;
+}
+
+export const PRICE_FLAG_COPY = {
+  low: {
+    heading: 'Priced low — ask why',
+    body: 'Could be priced low for a bidding war, a dated interior needing remodel work, or a catch — ask the agent.',
+  },
+  too_cheap: {
+    heading: 'Too cheap to trust',
+    body: 'Extreme discount — usually hides major damage, leased land, unpermitted work, or a title/tenant catch. Find out why before anything else.',
+  },
+} as const;
 
 export function fmtShortPrice(price: number | null | undefined): string {
   if (price == null || Number.isNaN(price)) return '—';

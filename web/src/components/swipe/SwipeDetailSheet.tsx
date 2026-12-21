@@ -8,6 +8,8 @@ import {
   gradeWord,
   listingSourceLabel,
   parseComps,
+  PRICE_FLAG_COPY,
+  resolvePriceFlag,
   vsEstimatePct,
 } from '@/lib/format';
 import { computeRateInsights, formatMissPct } from '@/lib/rates';
@@ -17,6 +19,7 @@ import {
   CompareIcon,
   ExternalLinkIcon,
   HeartIcon,
+  InfoIcon,
   MapIcon,
 } from '@/components/Icons';
 import { RateBargainCard } from '@/components/RateBargainCard';
@@ -59,10 +62,18 @@ export function SwipeDetailSheet({
 
   const gKey = gradeKey(listing.score);
   const vs = vsEstimatePct(listing.asking, listing.estimate);
-  const tags = getListingTags(listing);
+  const priceFlag = resolvePriceFlag(listing);
+  const baseTags = getListingTags(listing);
+  const tags =
+    priceFlag === 'too_cheap'
+      ? [{ label: PRICE_FLAG_COPY.too_cheap.heading, variant: 'warn' as const }, ...baseTags]
+      : priceFlag === 'low'
+        ? [{ label: PRICE_FLAG_COPY.low.heading, variant: 'caution' as const }, ...baseTags]
+        : baseTags;
   const comps = parseComps(listing.comps);
   const freeYard = computeFreeYard(listing);
   const rateInsights = useMemo(() => computeRateInsights(listing), [listing]);
+  const compsVerb = listing.comps_used === 1 ? 'sale says' : 'sales say';
 
   return createPortal(
     <div
@@ -112,15 +123,42 @@ export function SwipeDetailSheet({
             <p className="swipe-sheet-facts">{formatFullFacts(listing)}</p>
           </div>
 
-          {listing.too_cheap && vs ? (
-            <div className="swipe-sheet-warning" role="status">
-              <AlertTriangleIcon size={18} />
-              <div>
-                <strong>Too cheap to trust</strong>
-                <span>
-                  Big discounts usually hide a catch. Ask the agent why: damage, a tenant, a bank
-                  sale?
-                </span>
+          {priceFlag === 'too_cheap' ? (
+            <div className="swipe-sheet-price-flag-wrap">
+              {vs && (
+                <p className="swipe-sheet-verdict-problem">
+                  <AlertTriangleIcon size={15} />
+                  <span>
+                    Asking is <strong>{vs.pct}% under</strong> what {listing.comps_used} nearby{' '}
+                    {compsVerb} it&apos;s worth: too cheap?
+                  </span>
+                </p>
+              )}
+              <div className="swipe-sheet-warning" role="status">
+                <AlertTriangleIcon size={18} />
+                <div>
+                  <strong>{PRICE_FLAG_COPY.too_cheap.heading}</strong>
+                  <span>{PRICE_FLAG_COPY.too_cheap.body}</span>
+                </div>
+              </div>
+            </div>
+          ) : priceFlag === 'low' ? (
+            <div className="swipe-sheet-price-flag-wrap">
+              {vs && (
+                <p className="swipe-sheet-verdict-caution">
+                  <InfoIcon size={15} />
+                  <span>
+                    Asking is <strong>{vs.pct}% under</strong> what {listing.comps_used} nearby{' '}
+                    {compsVerb} it&apos;s worth · priced low
+                  </span>
+                </p>
+              )}
+              <div className="swipe-sheet-warning is-caution" role="note">
+                <InfoIcon size={18} />
+                <div>
+                  <strong>{PRICE_FLAG_COPY.low.heading}</strong>
+                  <span>{PRICE_FLAG_COPY.low.body}</span>
+                </div>
               </div>
             </div>
           ) : (

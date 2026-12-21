@@ -1,3 +1,11 @@
+:root {
+  /* Level 1 low-price heads-up (calm yellow on dark cards; ~8.4:1+ contrast) */
+  --caution: #f7d469;
+  --caution-bg: rgba(247, 212, 105, 0.14);
+  --caution-box-bg: rgba(247, 212, 105, 0.11);
+  --caution-box-line: rgba(247, 212, 105, 0.36);
+}
+
 *,
 *::before,
 *::after {

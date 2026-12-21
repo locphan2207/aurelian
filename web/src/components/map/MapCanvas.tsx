@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { GradeKey, GradeListing } from '@/types/listing';
-import { fmtShortPrice, gradeWord, vsEstimatePct } from '@/lib/format';
-import { AlertTriangleIcon, HeartIcon } from '@/components/Icons';
+import { fmtShortPrice, gradeWord, resolvePriceFlag, vsEstimatePct } from '@/lib/format';
+import { AlertTriangleIcon, HeartIcon, InfoIcon } from '@/components/Icons';
 import type {
   CityLabelPoint,
   GraticuleLines,
@@ -462,6 +462,7 @@ export function MapCanvas({
   const selectedVs = selectedPin
     ? vsEstimatePct(selectedPin.listing.asking, selectedPin.listing.estimate)
     : null;
+  const selectedPriceFlag = selectedPin ? resolvePriceFlag(selectedPin.listing) : null;
 
   const selectedTagX = selectedPin
     ? clamp(selectedPin.sx, 118, Math.max(118, viewport.width - 118))
@@ -740,13 +741,18 @@ export function MapCanvas({
                 <span className="map-sel-text">
                   {fmtShortPrice(selectedPin.listing.asking)}
                   {' · '}
-                  {selectedPin.listing.too_cheap && (
+                  {selectedPriceFlag === 'too_cheap' && (
                     <AlertTriangleIcon size={13} className="map-sel-warn-icon" />
+                  )}
+                  {selectedPriceFlag === 'low' && (
+                    <InfoIcon size={13} className="map-sel-warn-icon" />
                   )}
                   {selectedPin.listing.score == null
                     ? 'No score'
                     : selectedVs
-                      ? selectedVs.label
+                      ? selectedPriceFlag === 'low'
+                        ? `${selectedVs.label} · priced low`
+                        : selectedVs.label
                       : gradeWord(selectedPin.listing.score)}
                 </span>
               </button>

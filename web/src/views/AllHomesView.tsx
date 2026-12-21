@@ -3,7 +3,14 @@ import type { KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppState } from '@/context/AppStateContext';
 import type { GradeListing, SortOption } from '@/types/listing';
-import { fmtShortPrice, gradeKey, gradeWord, vsEstimatePct } from '@/lib/format';
+import {
+  fmtShortPrice,
+  gradeKey,
+  gradeWord,
+  PRICE_FLAG_COPY,
+  resolvePriceFlag,
+  vsEstimatePct,
+} from '@/lib/format';
 import { DetailPanel } from '@/components/DetailPanel';
 import { FilterPopover } from '@/components/allhomes/FilterPopover';
 import {
@@ -542,6 +549,7 @@ export function AllHomesView() {
                   const gKey = gradeKey(item.score);
                   const gWord = gradeWord(item.score);
                   const vs = vsEstimatePct(item.asking, item.estimate);
+                  const priceFlag = resolvePriceFlag(item);
                   const saved = savedIds.has(item.id);
                   const isSelected = selectedListing?.id === item.id;
                   const yardLabel = formatFreeYardCell(item);
@@ -549,14 +557,24 @@ export function AllHomesView() {
                   const vsBadge = vs ? (
                     <span
                       className={`all-homes-vs ${
-                        item.too_cheap || vs.direction === 'over'
+                        priceFlag === 'too_cheap' || vs.direction === 'over'
                           ? 'is-problem'
-                          : vs.direction === 'under'
-                            ? 'is-under'
-                            : 'is-at'
+                          : priceFlag === 'low'
+                            ? 'is-caution'
+                            : vs.direction === 'under'
+                              ? 'is-under'
+                              : 'is-at'
                       }`}
+                      title={
+                        priceFlag === 'too_cheap'
+                          ? PRICE_FLAG_COPY.too_cheap.heading
+                          : priceFlag === 'low'
+                            ? PRICE_FLAG_COPY.low.heading
+                            : undefined
+                      }
                     >
-                      {item.too_cheap && <AlertTriangleIcon size={13} />}
+                      {priceFlag === 'too_cheap' && <AlertTriangleIcon size={13} />}
+                      {priceFlag === 'low' && <InfoIcon size={13} />}
                       <span>{vs.label}</span>
                     </span>
                   ) : (

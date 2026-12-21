@@ -307,6 +307,11 @@
   color: var(--under);
 }
 
+.saved-vs.is-caution {
+  background-color: var(--caution-bg);
+  color: var(--caution);
+}
+
 .saved-vs.is-problem {
   background-color: var(--problem-bg);
   color: var(--problem);

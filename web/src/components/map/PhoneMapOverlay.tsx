@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { FilterState, GradeKey, GradeListing } from '@/types/listing';
-import { fmtShortPrice, gradeKey, gradeWord, vsEstimatePct } from '@/lib/format';
+import {
+  fmtShortPrice,
+  gradeKey,
+  gradeWord,
+  PRICE_FLAG_COPY,
+  resolvePriceFlag,
+  vsEstimatePct,
+} from '@/lib/format';
 import { DetailPanel } from '@/components/DetailPanel';
 import { MIN_SCORE_OPTIONS } from '@/components/allhomes/plainText';
 import {
   AlertTriangleIcon,
   CloseIcon,
   HeartIcon,
+  InfoIcon,
   LayersIcon,
   PlusIcon,
   SearchIcon,
@@ -368,6 +376,7 @@ export function PhoneMapOverlay({
           {cards.map((item) => {
             const gKey = gradeKey(item.score);
             const vs = vsEstimatePct(item.asking, item.estimate);
+            const priceFlag = resolvePriceFlag(item);
             const saved = savedIds.has(item.id);
             const isSelected = item.id === selectedId;
             const subtitle = [
@@ -407,12 +416,24 @@ export function PhoneMapOverlay({
                     {vs ? (
                       <span
                         className={`map-phone-card-vs ${
-                          item.too_cheap || vs.direction === 'over'
+                          priceFlag === 'too_cheap' || vs.direction === 'over'
                             ? 'is-problem'
-                            : 'is-under'
+                            : priceFlag === 'low'
+                              ? 'is-caution'
+                              : vs.direction === 'under'
+                                ? 'is-under'
+                                : 'is-neutral'
                         }`}
+                        title={
+                          priceFlag === 'too_cheap'
+                            ? PRICE_FLAG_COPY.too_cheap.heading
+                            : priceFlag === 'low'
+                              ? PRICE_FLAG_COPY.low.heading
+                              : undefined
+                        }
                       >
-                        {item.too_cheap && <AlertTriangleIcon size={12} />}
+                        {priceFlag === 'too_cheap' && <AlertTriangleIcon size={12} />}
+                        {priceFlag === 'low' && <InfoIcon size={12} />}
                         <span>{vs.label}</span>
                       </span>
                     ) : (

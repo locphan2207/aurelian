@@ -108,6 +108,17 @@ export function HowGradingWorksModal() {
                 </li>
               ))}
             </ul>
+            <div className="how-callout is-caution">
+              <InfoIcon size={16} className="how-callout-icon" />
+              <div className="how-callout-copy">
+                <p>
+                  <strong>Priced low — ask why (22%+ &amp; $260K+ below estimate):</strong> A calm
+                  heads-up. The home could be priced low to spark a bidding war, have a dated
+                  interior needing remodel work, or have a catch — ask the agent. It does not
+                  penalize the price score and stays visible when you hide extreme discounts.
+                </p>
+              </div>
+            </div>
             <div className="how-callout">
               <AlertTriangleIcon size={16} className="how-callout-icon" />
               <div className="how-callout-copy">
@@ -118,8 +129,10 @@ export function HowGradingWorksModal() {
                   hides a permanent problem.
                 </p>
                 <p>
-                  <strong>Too cheap to trust:</strong> Homes priced 20%+ below neighbors get flagged
-                  red. Big discounts usually hide major damage, a tenant, or a bank sale.
+                  <strong>Too cheap to trust (30%+ &amp; $400K+ below estimate):</strong> Stronger
+                  red warning. Extreme discounts usually hide major damage, leased land, unpermitted
+                  work, or a title/tenant catch — the price score tapers toward 55, and you can hide
+                  these with the filter.
                 </p>
               </div>
             </div>

@@ -177,7 +177,16 @@
   font-size: var(--text-body);
 }
 
-.detail-verdict-problem svg {
+.detail-verdict-caution {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--caution);
+  font-size: var(--text-body);
+}
+
+.detail-verdict-problem svg,
+.detail-verdict-caution svg {
   flex: none;
   margin-top: var(--space-1);
 }
@@ -191,6 +200,12 @@
   background-color: var(--problem-box-bg);
   border: 1px solid var(--problem-box-line);
   color: var(--problem);
+}
+
+.detail-too-cheap-box.is-caution {
+  background-color: var(--caution-box-bg);
+  border-color: var(--caution-box-line);
+  color: var(--caution);
 }
 
 .detail-too-cheap-icon {
@@ -208,6 +223,10 @@
   font-size: var(--text-body);
   font-weight: var(--weight-bold);
   color: var(--problem);
+}
+
+.detail-too-cheap-box.is-caution .detail-too-cheap-copy strong {
+  color: var(--caution);
 }
 
 .detail-too-cheap-copy span {
@@ -352,6 +371,11 @@
 .detail-tag.is-positive {
   background-color: var(--under-bg);
   color: var(--under);
+}
+
+.detail-tag.is-caution {
+  background-color: var(--caution-bg);
+  color: var(--caution);
 }
 
 .detail-tag.is-warning {

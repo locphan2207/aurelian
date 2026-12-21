@@ -113,6 +113,35 @@
   color: var(--text);
 }
 
+.swipe-sheet-price-flag-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.swipe-sheet-verdict-problem,
+.swipe-sheet-verdict-caution {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-body);
+  line-height: var(--line-height);
+}
+
+.swipe-sheet-verdict-problem {
+  color: var(--problem);
+}
+
+.swipe-sheet-verdict-caution {
+  color: var(--caution);
+}
+
+.swipe-sheet-verdict-problem svg,
+.swipe-sheet-verdict-caution svg {
+  flex: none;
+  margin-top: var(--space-1);
+}
+
 .swipe-sheet-warning {
   display: flex;
   gap: var(--space-4);
@@ -122,6 +151,12 @@
   background-color: var(--problem-box-bg);
   border: 1px solid var(--problem-box-line);
   color: var(--problem);
+}
+
+.swipe-sheet-warning.is-caution {
+  background-color: var(--caution-box-bg);
+  border-color: var(--caution-box-line);
+  color: var(--caution);
 }
 
 .swipe-sheet-warning svg {
@@ -139,6 +174,10 @@
   font-size: var(--text-body);
   font-weight: var(--weight-bold);
   color: var(--problem);
+}
+
+.swipe-sheet-warning.is-caution strong {
+  color: var(--caution);
 }
 
 .swipe-sheet-warning span {

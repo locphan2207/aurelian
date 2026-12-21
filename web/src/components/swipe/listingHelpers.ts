@@ -16,7 +16,7 @@ export type PlainCheckItem = CheckRowData;
 
 export interface ListingTag {
   label: string;
-  variant: 'good' | 'warn' | 'neutral';
+  variant: 'good' | 'caution' | 'warn' | 'neutral';
 }
 
 function capitalize(text: string): string {

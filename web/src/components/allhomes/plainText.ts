@@ -1,5 +1,5 @@
 import type { FilterState, GradeListing, SortOption } from '@/types/listing';
-import { computeFreeYard, fmtShortPrice, gradeWord } from '@/lib/format';
+import { computeFreeYard, fmtShortPrice, gradeWord, resolvePriceFlag } from '@/lib/format';
 import { isHighFloodZone } from '@/lib/filter';
 
 export type CheckKey = 'price' | 'lot' | 'schools' | 'bones' | 'hazards' | 'road' | 'resale';
@@ -86,7 +86,7 @@ export interface ScoreCapInfo {
 
 export interface DetailTag {
   label: string;
-  tone: 'positive' | 'warning' | 'neutral';
+  tone: 'positive' | 'caution' | 'warning' | 'neutral';
 }
 
 export const CORE_OC_CITIES = [
@@ -408,8 +408,10 @@ export function computeScoreCapInfo(listing: GradeListing): ScoreCapInfo | null 
     reason = `within 100 ft of train tracks (${Math.round(listing.rail_ft)} ft away)`;
   } else if (listing.busy_ft != null && listing.busy_ft <= 150) {
     reason = `right on a busy multi-lane road (${Math.round(listing.busy_ft)} ft away)`;
-  } else if (listing.too_cheap) {
-    reason = 'priced 20%+ below nearby sales';
+  } else if (resolvePriceFlag(listing) === 'too_cheap') {
+    reason = 'priced 30%+ & $400K+ below nearby sales';
+  } else if (resolvePriceFlag(listing) === 'low') {
+    reason = 'priced low vs. nearby sales — ask why';
   } else {
     reason = 'with a major safety or location flag';
   }
@@ -513,8 +515,11 @@ export function buildDetailTags(listing: GradeListing): DetailTag[] {
     tags.push({ label: 'Next to industrial zone', tone: 'warning' });
   }
 
-  if (listing.too_cheap) {
+  const priceFlag = resolvePriceFlag(listing);
+  if (priceFlag === 'too_cheap') {
     tags.push({ label: 'Too cheap to trust', tone: 'warning' });
+  } else if (priceFlag === 'low') {
+    tags.push({ label: 'Priced low — ask why', tone: 'caution' });
   }
 
   if (listing.recent_flip) {

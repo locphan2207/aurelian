@@ -185,6 +185,16 @@
   color: var(--problem);
 }
 
+.how-callout.is-caution {
+  background-color: var(--caution-box-bg);
+  border-color: var(--caution-box-line);
+  color: var(--caution);
+}
+
+.how-callout.is-caution .how-callout-copy strong {
+  color: var(--caution);
+}
+
 .how-checks-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

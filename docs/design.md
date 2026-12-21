@@ -113,10 +113,17 @@ Rules:
   - The detail panel and the swipe card use full prices: "$968,000".
 - **Built before 1978** gets the tag "Built 1961: test for lead" (lead paint, asbestos), the same on every screen.
 - **"Free yard"** has an info-icon tooltip: "Lot left after the house, in sq ft. 2,500+ leaves room for an ADU (a small second home) or a big garden."
-- **Too cheap to trust** (asking more than 20% under the estimate; the grader's `too_cheap` flag):
-  - The vs-estimate chip turns red with a warning icon ("23% under").
-  - On the card, the price line reads "23% under: too cheap?" after a warning icon.
-  - On the card, the reason line is replaced by a red box: "Too cheap to trust. Big discounts usually hide a catch. Ask the agent why: damage, a tenant, a bank sale?"
+- **Low-price warnings** (two-level, price-aware `price_flag` from the grader):
+  - **Level 1 — Priced low — ask why** (`price_flag = 'low'`, 22%+ and $260K+ below estimate, below Level 2):
+    - Calm yellow (`#f7d469` text on dark surface with translucent yellow tint) with an info icon — no score penalty and stays visible when hiding extreme discounts.
+    - The vs-estimate chip turns calm yellow with an info icon ("24% under").
+    - On the swipe card, compare view, and detail panel, the price line reads "24% under · priced low" with an info icon.
+    - On the card and detail panel, a calm yellow box explains: "Priced low — ask why. Could be priced low for a bidding war, a dated interior needing remodel work, or a catch — ask the agent."
+  - **Level 2 — Too cheap to trust** (`price_flag = 'too_cheap'`, `too_cheap = True`, 30%+ and $400K+ below estimate):
+    - Stronger red warning (`--problem`); price score tapers toward 55, and the "Hide too cheap to trust (30%+ & $400K+ under)" filter hides these homes.
+    - The vs-estimate chip turns red with a warning icon ("34% under").
+    - On the card, compare view, and detail panel, the price line reads "34% under: too cheap?" after a warning icon.
+    - On the card and detail panel, a red box replaces the reason line: "Too cheap to trust. Extreme discount — usually hides major damage, leased land, unpermitted work, or a title/tenant catch. Find out why before anything else."
 - **"Why <score>?"** lists the six checks with their weight (Price 30%, Lot 20%, Age 15%, Hazards 10%, Road 10%, Resale 10%), a bar, the 0–100 value and one plain line each. Use plain words, not data-source names ("Low flood risk: flood insurance not required", not "FEMA zone X").
 - **No made-up data.** Every number in the mock comes from the grader's output. There's no 3D view because footprints aren't good enough to draw one honestly.
 

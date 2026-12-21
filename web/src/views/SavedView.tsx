@@ -8,6 +8,8 @@ import {
   gradeKey,
   gradeWord,
   listingSourceLabel,
+  PRICE_FLAG_COPY,
+  resolvePriceFlag,
   vsEstimatePct,
 } from '@/lib/format';
 import {
@@ -18,6 +20,7 @@ import {
   ExternalLinkIcon,
   HeartIcon,
   HomeIcon,
+  InfoIcon,
   LayersIcon,
   LoaderIcon,
   LogOutIcon,
@@ -266,6 +269,7 @@ export function SavedView() {
           {savedListings.map((item) => {
             const gKey = gradeKey(item.score);
             const vs = vsEstimatePct(item.asking, item.estimate);
+            const priceFlag = resolvePriceFlag(item);
             const freeYard = computeFreeYard(item);
             const isComparing = compareIds.includes(item.id);
 
@@ -302,10 +306,15 @@ export function SavedView() {
                   <div className="saved-pricing">
                     <strong className="saved-price-full">{fmtFullPrice(item.asking)}</strong>
                     <strong className="saved-price-short">{fmtShortPrice(item.asking)}</strong>
-                    {vs && item.too_cheap ? (
-                      <span className="saved-vs is-problem">
+                    {vs && priceFlag === 'too_cheap' ? (
+                      <span className="saved-vs is-problem" title={PRICE_FLAG_COPY.too_cheap.heading}>
                         <AlertTriangleIcon size={13} />
                         <span>{vs.pct}% under</span>
+                      </span>
+                    ) : vs && priceFlag === 'low' ? (
+                      <span className="saved-vs is-caution" title={PRICE_FLAG_COPY.low.heading}>
+                        <InfoIcon size={13} />
+                        <span>{vs.label}</span>
                       </span>
                     ) : vs && vs.direction === 'under' ? (
                       <span className="saved-vs is-under">{vs.label}</span>
