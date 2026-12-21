@@ -3,10 +3,13 @@ import { useAppState } from '@/context/AppStateContext';
 import type { GradeListing } from '@/types/listing';
 import {
   fmtFullPrice,
+  fmtMonthly,
   fmtShortPrice,
+  gradeColorVar,
   gradeKey,
   gradeWord,
   isNewToday,
+  listingSourceLabel,
   PRICE_FLAG_COPY,
   resolvePriceFlag,
   vsEstimatePct,
@@ -14,6 +17,7 @@ import {
 import {
   AlertTriangleIcon,
   CloseIcon,
+  ExternalLinkIcon,
   HeartIcon,
   InfoIcon,
   LayersIcon,
@@ -32,10 +36,14 @@ import {
 import {
   buildSwipeDeck,
   formatCardFacts,
+  formatCardOpenYard,
   getListingTags,
+  getPlainChecks,
   getVerdictText,
+  SHORT_CHECK_LABELS,
   shortlistScoreColorVar,
 } from '@/components/swipe/listingHelpers';
+import { useStreetViewImage } from '@/components/swipe/useStreetViewImage';
 import { SwipeDetailSheet } from '@/components/swipe/SwipeDetailSheet';
 import { ScoreChecksSection } from '@/components/ScoreChecksSection';
 import './SwipeView.css';
@@ -190,11 +198,22 @@ function SwipeCard({
   onPointerUp,
   onPointerCancel,
 }: SwipeCardProps) {
+  const isTop = layer === 'top';
+  const streetView = useStreetViewImage(listing, isTop);
+  const [photoReady, setPhotoReady] = useState(false);
+
+  useEffect(() => {
+    setPhotoReady(false);
+  }, [streetView.objectUrl]);
+
   const gKey = gradeKey(listing.score);
   const vs = vsEstimatePct(listing.asking, listing.estimate);
   const priceFlag = resolvePriceFlag(listing);
   const tags = getListingTags(listing).slice(0, 3);
+  const checks = useMemo(() => getPlainChecks(listing), [listing]);
+  const openYardText = formatCardOpenYard(listing);
   const newFlag = isNewToday(listing);
+  const hasPhoto = isTop && Boolean(streetView.objectUrl) && photoReady;
 
   const badgeLabel = newFlag
     ? 'New today'
@@ -204,7 +223,6 @@ function SwipeCard({
         ? `${listing.days_listed}d on market`
         : null;
 
-  const isTop = layer === 'top';
   const dragStyle =
     isTop && !exitDirection && dragX !== 0
       ? {
@@ -236,7 +254,7 @@ function SwipeCard({
       onPointerCancel={isTop ? onPointerCancel : undefined}
       onLostPointerCapture={isTop ? onPointerUp : undefined}
     >
-      <div className={`swipe-card-art grade-art-${gKey}`}>
+      <div className={`swipe-card-art grade-art-${gKey}${hasPhoto ? ' has-photo' : ''}`}>
         <CardMiniMap
           listing={listing}
           projection={projection}
@@ -244,20 +262,50 @@ function SwipeCard({
           graticule={graticule}
         />
 
-        {badgeLabel && <span className="swipe-card-badge">{badgeLabel}</span>}
-
-        {dragIntent && (
-          <span className={`swipe-drag-stamp is-${dragIntent}`}>
-            {dragIntent === 'save' ? 'Save' : 'Skip'}
-          </span>
+        {isTop && streetView.objectUrl && (
+          <img
+            className={`swipe-card-photo${photoReady ? ' is-ready' : ''}`}
+            src={streetView.objectUrl}
+            alt={`Street view of ${listing.address}`}
+            draggable={false}
+            onLoad={() => setPhotoReady(true)}
+          />
         )}
+
+        {hasPhoto && <div className="swipe-card-photo-scrim" aria-hidden="true" />}
+
+        <div className="swipe-card-art-top">
+          <div className="swipe-card-art-left">
+            {dragIntent ? (
+              <span className={`swipe-drag-stamp is-${dragIntent}`}>
+                {dragIntent === 'save' ? 'Save' : 'Skip'}
+              </span>
+            ) : isTop && streetView.status === 'error' && streetView.errorMessage ? (
+              <div className="swipe-photo-alert" role="alert">
+                <InfoIcon size={13} />
+                <span>{streetView.errorMessage}</span>
+              </div>
+            ) : null}
+          </div>
+
+          {badgeLabel && <span className="swipe-card-badge">{badgeLabel}</span>}
+        </div>
 
         <div className="swipe-card-score">
           {listing.score != null ? (
-            <>
-              <strong>{listing.score}</strong>
-              <span>{gradeWord(listing.score)}</span>
-            </>
+            hasPhoto ? (
+              <>
+                <span className={`swipe-card-score-chip grade-fill-${gKey}`}>
+                  {listing.score}
+                </span>
+                <span className="swipe-card-grade-word">{gradeWord(listing.score)}</span>
+              </>
+            ) : (
+              <>
+                <strong>{listing.score}</strong>
+                <span>{gradeWord(listing.score)}</span>
+              </>
+            )
           ) : (
             <div className="swipe-card-unscored">
               <strong>—</strong>
@@ -268,8 +316,10 @@ function SwipeCard({
       </div>
 
       <div className="swipe-card-body">
-        <h3 className="swipe-card-address fit">{listing.address}</h3>
-        <p className="swipe-card-facts fit">{formatCardFacts(listing)}</p>
+        <div className="swipe-card-head">
+          <h3 className="swipe-card-address fit">{listing.address}</h3>
+          <p className="swipe-card-facts fit">{formatCardFacts(listing)}</p>
+        </div>
 
         <div className="swipe-card-price-row">
           <strong className="swipe-card-price">{fmtFullPrice(listing.asking)}</strong>
@@ -290,6 +340,49 @@ function SwipeCard({
           ) : vs ? (
             <span className="swipe-card-vs is-neutral">At estimate</span>
           ) : null}
+        </div>
+
+        <div className="swipe-card-metrics" aria-label="Key home numbers">
+          <div className="swipe-metric-tile">
+            <span>Worth about</span>
+            <strong>{fmtFullPrice(listing.estimate)}</strong>
+          </div>
+          <div className="swipe-metric-tile">
+            <span>Offer about</span>
+            <strong className={listing.offer != null ? 'is-offer' : undefined}>
+              {fmtFullPrice(listing.offer)}
+            </strong>
+          </div>
+          <div className="swipe-metric-tile">
+            <span>Est. payment</span>
+            <strong>{fmtMonthly(listing.monthly)}</strong>
+          </div>
+          <div className="swipe-metric-tile">
+            <span>Open yard</span>
+            <strong>{openYardText}</strong>
+          </div>
+        </div>
+
+        <div className="swipe-card-checks" aria-label="Score checks summary">
+          {checks.map((check) => (
+            <span
+              key={check.key}
+              className="swipe-mini-check"
+              title={`${check.label} (${check.weight}): ${
+                check.score != null ? `${check.score}/100` : 'No data'
+              } — ${check.reason}`}
+            >
+              <span
+                className="swipe-mini-check-dot"
+                style={{ backgroundColor: gradeColorVar(check.score) }}
+                aria-hidden="true"
+              />
+              <span className="swipe-mini-check-label">{SHORT_CHECK_LABELS[check.key]}</span>
+              <strong className="swipe-mini-check-val">
+                {check.score != null ? check.score : '—'}
+              </strong>
+            </span>
+          ))}
         </div>
 
         {tags.length > 0 && (
@@ -897,44 +990,68 @@ export function SwipeView() {
             </button>
           </div>
 
-          <div className="swipe-keys" role="group" aria-label="Arrow shortcuts">
-            <button
-              type="button"
-              className="swipe-key-btn"
-              onClick={handleSkipCurrent}
-              disabled={Boolean(exitState)}
-              aria-label={`Skip ${current.address} (Left arrow)`}
-            >
-              <kbd>←</kbd>
-              <span>skip</span>
-            </button>
-            <span className="swipe-keys-dot" aria-hidden="true">
-              ·
-            </span>
-            <button
-              type="button"
-              className="swipe-key-btn"
-              onClick={handleSaveCurrent}
-              disabled={Boolean(exitState)}
-              aria-label={`Save ${current.address} (Right arrow)`}
-            >
-              <kbd>→</kbd>
-              <span>save</span>
-            </button>
-            <span className="swipe-keys-dot" aria-hidden="true">
-              ·
-            </span>
-            <button
-              type="button"
-              className={`swipe-key-btn${detailsOpen ? ' is-active' : ''}`}
-              onClick={handleToggleDetails}
-              disabled={Boolean(exitState)}
-              aria-expanded={detailsOpen}
-              aria-label={`Details for ${current.address} (Up arrow)`}
-            >
-              <kbd>↑</kbd>
-              <span>details</span>
-            </button>
+          <div className="swipe-footer-bar">
+            {current.url ? (
+              <a
+                className="swipe-source-btn"
+                href={current.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <span>{listingSourceLabel(current.url)}</span>
+                <ExternalLinkIcon size={15} />
+              </a>
+            ) : (
+              <button
+                type="button"
+                className="swipe-source-btn"
+                disabled
+                aria-label="Listing link unavailable"
+              >
+                <span>Listing link unavailable</span>
+              </button>
+            )}
+
+            <div className="swipe-keys" role="group" aria-label="Arrow shortcuts">
+              <button
+                type="button"
+                className="swipe-key-btn"
+                onClick={handleSkipCurrent}
+                disabled={Boolean(exitState)}
+                aria-label={`Skip ${current.address} (Left arrow)`}
+              >
+                <kbd>←</kbd>
+                <span>skip</span>
+              </button>
+              <span className="swipe-keys-dot" aria-hidden="true">
+                ·
+              </span>
+              <button
+                type="button"
+                className="swipe-key-btn"
+                onClick={handleSaveCurrent}
+                disabled={Boolean(exitState)}
+                aria-label={`Save ${current.address} (Right arrow)`}
+              >
+                <kbd>→</kbd>
+                <span>save</span>
+              </button>
+              <span className="swipe-keys-dot" aria-hidden="true">
+                ·
+              </span>
+              <button
+                type="button"
+                className={`swipe-key-btn${detailsOpen ? ' is-active' : ''}`}
+                onClick={handleToggleDetails}
+                disabled={Boolean(exitState)}
+                aria-expanded={detailsOpen}
+                aria-label={`Details for ${current.address} (Up arrow)`}
+              >
+                <kbd>↑</kbd>
+                <span>details</span>
+              </button>
+            </div>
           </div>
         </div>
 

@@ -8,11 +8,23 @@ import {
 } from '@/lib/format';
 import {
   buildCheckRows,
+  isSharedLot,
   sanitizePlainReason,
+  type CheckKey,
   type CheckRowData,
 } from '@/components/allhomes/plainText';
 
 export type PlainCheckItem = CheckRowData;
+
+export const SHORT_CHECK_LABELS: Record<CheckKey, string> = {
+  price: 'Price',
+  lot: 'Yard',
+  schools: 'Schools',
+  bones: 'Age',
+  hazards: 'Hazards',
+  road: 'Street',
+  resale: 'Resale',
+};
 
 export interface ListingTag {
   label: string;
@@ -137,12 +149,49 @@ export function getListingTags(listing: GradeListing): ListingTag[] {
 export function formatCardFacts(listing: GradeListing): string {
   return [
     listing.city,
+    listing.type && listing.type !== 'House' ? listing.type : null,
     listing.beds != null ? `${listing.beds} bd` : null,
     listing.baths != null ? `${listing.baths} ba` : null,
     listing.sqft != null ? `${listing.sqft.toLocaleString('en-US')} sq ft` : null,
+    listing.built != null ? `built ${listing.built}` : null,
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+export function formatCardOpenYard(listing: GradeListing): string {
+  const freeYard = computeFreeYard(listing);
+  if (freeYard != null) {
+    return `${Math.max(0, freeYard).toLocaleString('en-US')} sq ft`;
+  }
+  if (isSharedLot(listing)) return 'Shared / none';
+  return '—';
+}
+
+export function buildStreetViewProxyUrl(listing: GradeListing): string | null {
+  const params = new URLSearchParams();
+  const street = listing.address?.trim();
+  const city = listing.city?.trim();
+  const state = listing.state?.trim() || 'CA';
+  const zip = listing.zip?.trim();
+
+  if (street) {
+    const cityState = city ? `${city}, ${state}` : state;
+    const full = zip ? `${street}, ${cityState} ${zip}` : `${street}, ${cityState}`;
+    params.set('location', full.slice(0, 200));
+  } else if (
+    listing.lat != null &&
+    listing.lon != null &&
+    Number.isFinite(listing.lat) &&
+    Number.isFinite(listing.lon)
+  ) {
+    params.set('lat', listing.lat.toFixed(6));
+    params.set('lon', listing.lon.toFixed(6));
+  } else {
+    return null;
+  }
+
+  return `/api/streetview?${params.toString()}`;
 }
 
 export function formatFullFacts(listing: GradeListing): string {

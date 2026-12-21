@@ -151,13 +151,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-7);
+  gap: var(--space-5);
 }
 
 .swipe-stack {
   position: relative;
   width: clamp(var(--card-width), 32vw, 720px);
-  height: clamp(var(--card-height), 62vh, 760px);
+  height: clamp(var(--card-height), 65vh, 720px);
   max-width: 100%;
 }
 
@@ -237,7 +237,7 @@
 
 .swipe-card-art {
   position: relative;
-  height: 48%;
+  height: 34%;
   flex: none;
   overflow: hidden;
 }
@@ -259,22 +259,92 @@
   pointer-events: none;
 }
 
-.swipe-card-badge {
+.swipe-card-photo {
   position: absolute;
-  top: var(--space-7);
-  right: var(--space-7);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.swipe-card-photo.is-ready {
+  opacity: 1;
+}
+
+.swipe-card-photo-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    var(--overlay-strong) 0%,
+    var(--overlay) 38%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+.swipe-card-art-top {
+  position: absolute;
+  top: var(--space-5);
+  left: var(--space-6);
+  right: var(--space-6);
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  pointer-events: none;
+}
+
+.swipe-card-art-left {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.swipe-card-badge {
+  flex: none;
+  white-space: nowrap;
   padding: var(--space-2) var(--space-5);
   border-radius: var(--radius-pill);
-  background-color: var(--overlay);
+  background-color: var(--overlay-strong);
   color: var(--text);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semi);
 }
 
+.swipe-photo-alert {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background-color: var(--overlay-strong);
+  border: 1px solid var(--caution-box-line);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+}
+
+.swipe-photo-alert svg {
+  flex: none;
+  color: var(--caution);
+}
+
+.swipe-photo-alert span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .swipe-drag-stamp {
-  position: absolute;
-  top: var(--space-7);
-  left: var(--space-7);
   padding: var(--space-2) var(--space-6);
   border-radius: var(--radius-pill);
   font-family: var(--font-display);
@@ -295,9 +365,10 @@
 
 .swipe-card-score {
   position: absolute;
-  left: var(--space-9);
-  right: var(--space-9);
-  bottom: var(--space-8);
+  left: var(--space-8);
+  right: var(--space-8);
+  bottom: var(--space-5);
+  z-index: 3;
   display: flex;
   align-items: flex-end;
   gap: var(--space-4);
@@ -306,7 +377,7 @@
 
 .swipe-card-score strong {
   font-family: var(--font-display);
-  font-size: var(--score-card);
+  font-size: var(--score-panel);
   font-weight: var(--weight-black);
   line-height: 0.78;
   letter-spacing: var(--tracking-score);
@@ -318,11 +389,43 @@
   padding-bottom: var(--space-1);
 }
 
+.swipe-card-art.has-photo .swipe-card-score {
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.swipe-card-score-chip {
+  min-width: var(--chip-big);
+  height: var(--chip-big);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-box);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: var(--text-address-dp);
+  font-weight: var(--weight-black);
+  line-height: 1;
+  letter-spacing: var(--tracking-score);
+  box-shadow: var(--shadow-float);
+}
+
+.swipe-card-score .swipe-card-grade-word {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--text-strong);
+  padding-bottom: 0;
+}
+
 .swipe-card-unscored {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   color: var(--text);
+}
+
+.swipe-card-art.has-photo .swipe-card-unscored {
+  color: var(--text-strong);
 }
 
 .swipe-card-unscored strong {
@@ -337,26 +440,35 @@
 
 .swipe-card-body {
   flex: 1;
-  padding: var(--space-8) var(--space-9);
+  padding: var(--space-5) var(--space-8);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.swipe-card-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .swipe-card-address {
   flex: none;
-  font-size: var(--text-address);
+  font-size: var(--text-address-dp);
   font-weight: var(--weight-black);
   letter-spacing: var(--tracking-display);
-  line-height: 1.06;
+  line-height: 1.08;
   color: var(--text);
 }
 
 .swipe-card-facts {
   flex: none;
-  font-size: var(--text-body);
+  font-size: var(--text-label);
   color: var(--text-soft);
 }
 
@@ -365,13 +477,12 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
-  margin-top: var(--space-1);
+  gap: var(--space-2) var(--space-4);
 }
 
 .swipe-card-price {
   font-family: var(--font-display);
-  font-size: var(--text-price);
+  font-size: var(--text-price-ph);
   font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-display);
   color: var(--text);
@@ -381,7 +492,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--text-body);
+  font-size: var(--text-label);
   font-weight: var(--weight-semi);
 }
 
@@ -401,17 +512,93 @@
   color: var(--text-muted);
 }
 
-.swipe-card-tags {
+.swipe-card-metrics {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.swipe-metric-tile {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-chip);
+  background-color: var(--raised-2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.swipe-metric-tile span {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
+.swipe-metric-tile strong {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.swipe-metric-tile strong.is-offer {
+  color: var(--under);
+}
+
+.swipe-card-checks {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-1);
+}
+
+.swipe-mini-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background-color: var(--raised-2);
+  border: 1px solid var(--line);
+  font-size: var(--text-xs);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.swipe-mini-check-dot {
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-pill);
+  flex: none;
+}
+
+.swipe-mini-check-label {
+  color: var(--text-soft);
+  font-weight: var(--weight-medium);
+}
+
+.swipe-mini-check-val {
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+
+.swipe-card-tags {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .swipe-tag {
-  padding: var(--space-2) var(--space-5);
+  padding: var(--space-1) var(--space-4);
   border-radius: var(--radius-pill);
-  font-size: var(--text-label);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semi);
   white-space: nowrap;
 }
@@ -438,18 +625,18 @@
 
 .swipe-card-verdict {
   margin-top: auto;
-  padding-top: var(--space-5);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
-  font-size: var(--text-body);
+  font-size: var(--text-label);
   color: var(--text-soft);
 }
 
 .swipe-too-cheap-box {
   margin-top: auto;
   display: flex;
-  gap: var(--space-4);
+  gap: var(--space-3);
   align-items: flex-start;
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-box);
   background-color: var(--problem-box-bg);
   border: 1px solid var(--problem-box-line);
@@ -474,7 +661,7 @@
 }
 
 .swipe-too-cheap-box strong {
-  font-size: var(--text-body);
+  font-size: var(--text-label);
   font-weight: var(--weight-bold);
   color: var(--problem);
 }
@@ -484,7 +671,7 @@
 }
 
 .swipe-too-cheap-box span {
-  font-size: var(--text-label);
+  font-size: var(--text-xs);
   color: var(--text-soft);
 }
 
@@ -547,6 +734,49 @@
 
 .swipe-btn-save:hover {
   transform: translateY(calc(var(--space-1) * -0.5));
+}
+
+.swipe-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  width: 100%;
+}
+
+.swipe-source-btn {
+  min-height: var(--tap);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
+  background-color: var(--raised-3);
+  border: 1.5px solid var(--line-strong);
+  color: var(--text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 140ms ease;
+}
+
+.swipe-source-btn:hover:not(:disabled) {
+  background-color: var(--raised-4);
+  border-color: var(--action-edge);
+}
+
+.swipe-source-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.swipe-source-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .swipe-keys {
@@ -967,8 +1197,8 @@
 /* Phone layout (< 900px, verified at 390x844) */
 @media (max-width: 899px) {
   .swipe-view {
-    padding: var(--space-5) var(--gutter-phone) var(--space-5);
-    gap: var(--space-5);
+    padding: var(--space-3) var(--gutter-phone) var(--space-4);
+    gap: var(--space-3);
     justify-content: flex-start;
     overflow-x: hidden;
   }
@@ -1032,16 +1262,16 @@
 
   .swipe-center {
     width: 100%;
-    gap: var(--space-6);
+    gap: var(--space-4);
   }
 
   .swipe-stack {
     width: 100%;
-    height: calc(var(--card-height) - var(--header-height) + var(--space-4));
+    height: calc(var(--card-height) - var(--header-height) - var(--space-1));
   }
 
   .swipe-card.is-b1 {
-    transform: scale(0.95) translateY(var(--space-5));
+    transform: scale(0.95) translateY(var(--space-4));
   }
 
   .swipe-stack.is-exiting .swipe-card.is-b1 {
@@ -1050,39 +1280,81 @@
   }
 
   .swipe-card-art {
-    height: calc(var(--header-height) * 2 - var(--space-5));
+    height: calc(var(--header-height) + var(--space-10) + var(--space-5));
+  }
+
+  .swipe-card-art-top {
+    top: var(--space-4);
+    left: var(--space-4);
+    right: var(--space-4);
   }
 
   .swipe-card-score {
-    left: var(--space-7);
-    right: var(--space-7);
-    bottom: var(--space-5);
+    left: var(--space-5);
+    right: var(--space-5);
+    bottom: var(--space-4);
   }
 
   .swipe-card-score strong {
     font-size: var(--score-phone);
   }
 
+  .swipe-card-score-chip {
+    min-width: var(--tap);
+    height: var(--tap);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-chip);
+    font-size: var(--text-xl);
+  }
+
+  .swipe-card-score .swipe-card-grade-word {
+    font-size: var(--text-md);
+  }
+
   .swipe-card-body {
-    padding: var(--space-5) var(--space-7);
+    padding: var(--space-4) var(--space-6);
     gap: var(--space-2);
   }
 
   .swipe-card-address {
-    font-size: var(--text-address-ph);
+    font-size: var(--text-xl);
+  }
+
+  .swipe-card-facts {
+    font-size: var(--text-xs);
   }
 
   .swipe-card-price {
     font-size: var(--text-price-ph);
   }
 
+  .swipe-card-vs {
+    font-size: var(--text-xs);
+  }
+
+  .swipe-metric-tile {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .swipe-metric-tile strong {
+    font-size: var(--text-body);
+  }
+
+  .swipe-card-checks {
+    gap: var(--space-1);
+  }
+
+  .swipe-mini-check {
+    padding: var(--space-1) var(--space-2);
+  }
+
   .swipe-tag {
-    padding: var(--space-1) var(--space-4);
+    padding: var(--space-1) var(--space-3);
     font-size: var(--text-xs);
   }
 
   .swipe-too-cheap-box {
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-4);
     gap: var(--space-3);
   }
 
@@ -1107,6 +1379,15 @@
   .swipe-btn-save {
     width: var(--swipe-save-ph);
     height: var(--swipe-save-ph);
+  }
+
+  .swipe-footer-bar {
+    width: 100%;
+  }
+
+  .swipe-source-btn {
+    width: 100%;
+    max-width: var(--card-width);
   }
 
   .swipe-state-card {
