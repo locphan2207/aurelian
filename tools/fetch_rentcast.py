@@ -31,6 +31,7 @@ CSV_FIELDS = [
     'SALE TYPE', 'SOLD DATE', 'PROPERTY TYPE', 'ADDRESS', 'CITY', 'STATE OR PROVINCE',
     'ZIP OR POSTAL CODE', 'PRICE', 'BEDS', 'BATHS', 'SQUARE FEET', 'LOT SIZE',
     'YEAR BUILT', 'DAYS ON MARKET', 'HOA/MONTH', 'STATUS', URLCOL, 'LATITUDE', 'LONGITUDE',
+    'ORIGINAL_PRICE', 'PRICE_CUTS', 'LISTED_DATE', 'LAST_SALE_DATE', 'LAST_SALE_PRICE', 'HAS_POOL',
 ]
 
 TYPE_MAP = {
@@ -108,11 +109,114 @@ def hoa_fee(rec):
     return hoa if hoa is not None else ''
 
 
+def has_pool(rec):
+    feats = rec.get('features')
+    if isinstance(feats, dict) and feats.get('pool') is not None:
+        val = feats.get('pool')
+        if isinstance(val, bool):
+            return '1' if val else '0'
+        if isinstance(val, (int, float)):
+            return '1' if val else '0'
+        s = str(val).strip().lower()
+        if s in ('true', '1', 'yes', 'y'):
+            return '1'
+        if s in ('false', '0', 'no', 'n'):
+            return '0'
+    return ''
+
+
+def _to_number(val):
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        n = float(val)
+        return int(n) if n.is_integer() else n
+    except (ValueError, TypeError):
+        return None
+
+
+def extract_listing_history(rec):
+    """Extract current-cycle original asking price, price-cut count, and listed date from a RentCast listing."""
+    current_price = _to_number(rec.get('price'))
+    listed_date = parse_iso_date(rec.get('listedDate'))
+    raw_history = rec.get('history')
+
+    entries = []
+    if isinstance(raw_history, dict):
+        for k, v in raw_history.items():
+            if not isinstance(v, dict):
+                continue
+            d = parse_iso_date(k) or parse_iso_date(v.get('date')) or parse_iso_date(v.get('listedDate'))
+            p = _to_number(v.get('price'))
+            if d is not None and p is not None:
+                entries.append((d, p, v))
+    elif isinstance(raw_history, list):
+        for v in raw_history:
+            if not isinstance(v, dict):
+                continue
+            d = parse_iso_date(v.get('date') or v.get('listedDate'))
+            p = _to_number(v.get('price'))
+            if d is not None and p is not None:
+                entries.append((d, p, v))
+
+    entries.sort(key=lambda item: item[0])
+
+    # Scope to the current listing cycle.
+    if listed_date is not None:
+        scoped = []
+        for d, p, v in entries:
+            entry_listed = parse_iso_date(v.get('listedDate'))
+            entry_removed = parse_iso_date(v.get('removedDate'))
+            if entry_removed is not None and entry_removed <= listed_date and entry_listed != listed_date:
+                continue
+            if d >= listed_date or entry_listed == listed_date:
+                scoped.append((d, p, v))
+        entries = scoped
+
+    # Split into cycles on new "Sale Listing" events or after a prior removedDate.
+    cycles = []
+    current_cycle = []
+    last_removed = None
+    for d, p, v in entries:
+        event = str(v.get('event') or '').strip().lower()
+        is_new_listing = event == 'sale listing' and bool(current_cycle)
+        after_removal = last_removed is not None and d > last_removed
+        if is_new_listing or after_removal:
+            if current_cycle:
+                cycles.append(current_cycle)
+            current_cycle = []
+            last_removed = None
+        current_cycle.append((d, p, v))
+        rem = parse_iso_date(v.get('removedDate'))
+        if rem is not None:
+            last_removed = rem
+    if current_cycle:
+        cycles.append(current_cycle)
+
+    active_cycle = cycles[-1] if cycles else []
+    prices = [p for _, p, _ in active_cycle]
+    if current_price is not None:
+        if not prices or prices[-1] != current_price:
+            prices.append(current_price)
+
+    original_price = prices[0] if prices else current_price
+    price_cuts = sum(1 for a, b in zip(prices, prices[1:]) if b < a)
+    effective_listed = listed_date or (active_cycle[0][0] if active_cycle else None)
+
+    return {
+        'original_price': original_price,
+        'price_cuts': price_cuts,
+        'listed_date': effective_listed.isoformat() if effective_listed else '',
+    }
+
+
 def listing_to_row(rec):
     addr = rec.get('addressLine1') or ''
     city = rec.get('city') or ''
     state = rec.get('state') or 'CA'
     z = str(rec.get('zipCode') or '')[:5]
+    hist = extract_listing_history(rec)
+    lsd = parse_iso_date(rec.get('lastSaleDate'))
     return {
         'SALE TYPE': 'MLS Listing',
         'SOLD DATE': '',
@@ -133,6 +237,12 @@ def listing_to_row(rec):
         URLCOL: zillow_url(addr, city, state, z),
         'LATITUDE': rec.get('latitude') if rec.get('latitude') is not None else '',
         'LONGITUDE': rec.get('longitude') if rec.get('longitude') is not None else '',
+        'ORIGINAL_PRICE': hist['original_price'] if hist['original_price'] is not None else '',
+        'PRICE_CUTS': hist['price_cuts'],
+        'LISTED_DATE': hist['listed_date'],
+        'LAST_SALE_DATE': lsd.isoformat() if lsd else '',
+        'LAST_SALE_PRICE': rec.get('lastSalePrice') if rec.get('lastSalePrice') is not None else '',
+        'HAS_POOL': has_pool(rec),
     }
 
 
@@ -162,6 +272,12 @@ def sold_to_row(rec):
         URLCOL: zillow_url(addr, city, state, z),
         'LATITUDE': rec.get('latitude') if rec.get('latitude') is not None else '',
         'LONGITUDE': rec.get('longitude') if rec.get('longitude') is not None else '',
+        'ORIGINAL_PRICE': '',
+        'PRICE_CUTS': '',
+        'LISTED_DATE': '',
+        'LAST_SALE_DATE': sd.isoformat() if sd else '',
+        'LAST_SALE_PRICE': rec.get('lastSalePrice') if rec.get('lastSalePrice') is not None else '',
+        'HAS_POOL': has_pool(rec),
     }
 
 
@@ -277,7 +393,7 @@ def dedupe_active_rows(rows):
 def write_csv(path, rows):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+        w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction='ignore')
         w.writeheader()
         w.writerows(rows)
 
