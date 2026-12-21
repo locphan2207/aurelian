@@ -185,3 +185,15 @@
 .score-checks.is-compact .score-check-reason {
   font-size: var(--text-xs);
 }
+
+@container detail-panel (min-width: 660px) {
+  .score-checks-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .score-check-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}

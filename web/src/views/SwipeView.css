@@ -10,14 +10,17 @@
   display: none;
 }
 
-/* Desktop 3-column layout matching Concept H */
+/* Desktop 3-column layout matching Concept H, scaling fluidly on wide screens */
 .swipe-layout {
   width: 100%;
-  max-width: calc(var(--queue-width) + var(--card-width) + var(--side-width) + var(--gutter) * 6);
+  max-width: 2240px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: var(--queue-width) minmax(0, 1fr) var(--side-width);
-  gap: var(--gutter);
+  grid-template-columns:
+    clamp(var(--queue-width), 20vw, 460px)
+    minmax(0, 1fr)
+    clamp(var(--side-width), 26vw, 600px);
+  gap: clamp(var(--gutter), 2vw, 44px);
   align-items: start;
   padding-top: var(--space-3);
 }
@@ -153,8 +156,8 @@
 
 .swipe-stack {
   position: relative;
-  width: var(--card-width);
-  height: var(--card-height);
+  width: clamp(var(--card-width), 32vw, 720px);
+  height: clamp(var(--card-height), 62vh, 760px);
   max-width: 100%;
 }
 
@@ -234,7 +237,7 @@
 
 .swipe-card-art {
   position: relative;
-  height: calc(var(--card-height) * 0.48);
+  height: 48%;
   flex: none;
   overflow: hidden;
 }
