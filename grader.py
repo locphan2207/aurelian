@@ -1,5 +1,6 @@
-"""House grader, version 4: Cauchy spatial kernel, Empirical Bayes pricing,
-deal-breaker safety caps, and low-vs-high mortgage-rate bargaining.
+"""House grader, version 4.1: 7-check grader (price, lot, schools & neighborhood,
+bones, hazards, road, shops/malls & resale), Cauchy spatial kernel, Empirical Bayes
+pricing, deal-breaker safety caps, and low-vs-high mortgage-rate bargaining.
 
 Run:  python3 -I grader.py
 Inputs (data/, geo/):
@@ -7,7 +8,7 @@ Inputs (data/, geo/):
   - data/zhvi_sfr.csv (Zillow ZIP home values)
   - data/zori.csv (optional, Zillow ZIP rents)
   - data/pmms_history.csv (optional, Freddie Mac 30-yr mortgage rates)
-  - geo/tags.json (hazard, road, rail, power, and satellite building tags)
+  - geo/tags.json (hazard, road, rail, power, building, school, neighborhood, park, and shopping tags)
 Outputs (out/):
   - listings.json (every active listing graded)
   - test.json (each arm's-length sold home priced from earlier sales only)
@@ -802,7 +803,7 @@ def solve_breakeven_rate(price, total_rent, hoa=0, flood_ins_mo=0):
     return round(lo, 1)
 
 
-# ---------- Six checks (all plain-English explanations) ----------
+# ---------- Seven checks (all plain-English explanations) ----------
 def part_price(ask, v):
     if not v:
         return None, 'Too few similar nearby sales to estimate value', False
@@ -891,6 +892,122 @@ def part_lot(h):
     if extras:
         note += ' (' + ', '.join(extras) + ')'
     return s, note, False, max(0, round(free))
+
+
+def clean_school_name(name):
+    """Strip parenthetical first names and verbose suffixes for plain-English display."""
+    if not name:
+        return None
+    s = re.sub(r'\s*\([^)]*\)', '', str(name)).strip()
+    s = re.sub(r'\s+', ' ', s)
+    s = re.sub(r'\bElementary School$', 'Elem', s, flags=re.IGNORECASE)
+    s = re.sub(r'\bElementary$', 'Elem', s, flags=re.IGNORECASE)
+    s = re.sub(r'\bMiddle School$', 'Middle', s, flags=re.IGNORECASE)
+    s = re.sub(r'\bIntermediate School$', 'Intermediate', s, flags=re.IGNORECASE)
+    s = re.sub(r'\bHigh School$', 'High', s, flags=re.IGNORECASE)
+    return s or None
+
+
+def part_schools(h):
+    """Assigned public school rating (60%), neighborhood stability (25%), parks & industrial buffer (15%)."""
+    t = h['tags']
+    school_score = t.get('school_score')
+    tract_owner_pct = t.get('tract_owner_pct')
+    tract_income = t.get('tract_income')
+    tract_vacancy_pct = t.get('tract_vacancy_pct')
+    park_ft = t.get('park_ft')
+    park_name = t.get('park_name')
+    industrial_ft = t.get('industrial_ft')
+
+    if (
+        school_score is None
+        and tract_owner_pct is None
+        and (tract_income is None or tract_income <= 0)
+        and park_ft is None
+    ):
+        return None, 'No school or neighborhood data'
+
+    # 1. Assigned public school rating (60% of check)
+    s_school = clip(float(school_score), 0.0, 100.0) if school_score is not None else 75.0
+
+    # 2. Neighborhood stability & buyer depth (25% of check)
+    owner_c = (
+        50.0 + 45.0 * math.tanh((float(tract_owner_pct) - 58.0) / 22.0)
+        if tract_owner_pct is not None else None
+    )
+    inc_c = (
+        50.0 + 40.0 * math.tanh(math.log(float(tract_income) / 110000.0) / 0.45)
+        if tract_income is not None and tract_income > 0 else None
+    )
+    if owner_c is not None and inc_c is not None:
+        s_nbhd = 0.70 * owner_c + 0.30 * inc_c
+    elif owner_c is not None:
+        s_nbhd = owner_c
+    elif inc_c is not None:
+        s_nbhd = inc_c
+    else:
+        s_nbhd = 70.0
+    if tract_vacancy_pct is not None and tract_vacancy_pct >= 8.0:
+        s_nbhd -= 5.0
+    s_nbhd = clip(s_nbhd, 0.0, 100.0)
+
+    # 3. Parks & industrial buffer (15% of check)
+    s_park = 75.0
+    if park_ft is not None:
+        if park_ft <= 1320:
+            s_park += 18.0
+        elif park_ft <= 2640:
+            s_park += 8.0
+    if industrial_ft is not None:
+        if industrial_ft <= 250:
+            s_park -= 35.0
+        elif industrial_ft <= 500:
+            s_park -= 15.0
+    s_park = clip(s_park, 0.0, 100.0)
+
+    s = clip(0.60 * s_school + 0.25 * s_nbhd + 0.15 * s_park, 0.0, 100.0)
+
+    # Plain-English explanation
+    school_names = []
+    for key in ('elem_school', 'mid_school', 'high_school'):
+        cn = clean_school_name(t.get(key))
+        if cn and cn not in school_names:
+            school_names.append(cn)
+
+    lead = ''
+    if school_names:
+        if len(school_names) == 1:
+            joined = school_names[0]
+        else:
+            joined = ', '.join(school_names[:-1]) + ' & ' + school_names[-1]
+        lead = f'Zoned to {joined}'
+        if school_score is not None:
+            lead += f' ({round(school_score)}/100)'
+    elif school_score is not None:
+        lead = f'Assigned public schools rated {round(school_score)}/100'
+
+    details = []
+    if tract_owner_pct is not None:
+        details.append(f'{round(tract_owner_pct)}% homeowner neighborhood')
+    if tract_vacancy_pct is not None and tract_vacancy_pct >= 8.0:
+        details.append(f'{round(tract_vacancy_pct)}% vacant homes')
+    if park_ft is not None and park_ft <= 2640:
+        mins = max(1, round(park_ft / 264.0))
+        pname = park_name or 'a neighborhood park'
+        details.append(f'{mins}-min walk to {pname}')
+    if industrial_ft is not None and industrial_ft <= 500:
+        details.append(f'near an industrial zone ({industrial_ft} ft)')
+
+    if lead and details:
+        note = f"{lead}; {', '.join(details)}"
+    elif lead:
+        note = lead
+    elif details:
+        note = ', '.join(details)
+    else:
+        note = 'Typical neighborhood schools and parks'
+
+    return s, note
 
 
 def detect_recent_flip(h):
@@ -986,6 +1103,8 @@ def part_road(h):
     f = t.get('freeway_ft')
     p = t.get('hv_power_ft')
     r = t.get('rail_ft')
+    retail = t.get('retail_adj_ft')
+    ind = t.get('industrial_ft')
 
     bname = t.get('busy_name') or 'a major road'
     if b <= 150:
@@ -1042,6 +1161,15 @@ def part_road(h):
             s -= 12.0
             notes.append(f'{r} ft from freight train tracks')
 
+    if retail is not None and retail <= 150:
+        s -= 12.0
+        notes.append(f'backs onto a commercial shopping lot ({retail} ft)')
+
+    if ind is not None and ind <= 200:
+        s -= 15.0
+        notes.append(f'next to an industrial warehouse lot ({ind} ft)')
+        flags.append('borders an industrial zone')
+
     if t.get('cul_de_sac') and not flags:
         s = min(100.0, s + 5.0)
         notes.append('quiet dead-end street (cul-de-sac)')
@@ -1049,38 +1177,104 @@ def part_road(h):
     return clip(s, 0.0, 100.0), '; '.join(notes) or 'quiet street, away from busy roads and freeways', flags, notes
 
 
-def part_resale(h):
+def part_resale(h, shared_building=False, recent_flip=False):
+    """Shops, malls & resale: home appeal plus Goldilocks supermarket, mall & dining convenience."""
     t = h['tags']
-    s = 80.0 if h['type'] == 'SFR' else 55.0
-    n = 'house' if h['type'] == 'SFR' else 'townhouse'
-    if h['type'] == 'SFR' and h['hoa']:
-        if h['hoa'] >= 150:
-            s -= 10.0
-            n += f" with HOA (${h['hoa']:.0f}/mo)"
-        elif h['hoa'] >= 75:
-            s -= 5.0
-            n += f" with HOA (${h['hoa']:.0f}/mo)"
+    if h['type'] != 'SFR':
+        s = 54.0
+        desc = 'townhouse'
+    elif shared_building or h['is_shared_hoa']:
+        s = 58.0
+        desc = 'shared-lot home'
+    else:
+        s = 74.0
+        desc = 'house'
+
     b = h['beds']
     if b and 3 <= b <= 4:
-        s += 10.0
-        n += f', {b:.0f} beds'
+        s += 8.0
+        home_txt = f'{b:.0f}-bed {desc}'
     elif b and b >= 6:
-        s -= 15.0
-        n += f', {b:.0f} beds (fewer buyers)'
+        s -= 12.0
+        home_txt = f'{b:.0f}-bed {desc} (fewer buyers)'
     elif b and b <= 2:
-        s -= 10.0
-        n += f', {b:.0f} beds'
+        s -= 8.0
+        home_txt = f'{b:.0f}-bed {desc}'
+    else:
+        home_txt = f'{b:.0f}-bed {desc}' if b else desc
 
-    sf = t.get('school_ft')
-    if sf is not None:
-        if 400 <= sf <= 2640:
-            s += 4.0
-            sname = t.get('school_name') or 'a public school'
-            n += f', walkable to {sname} ({sf / 5280.0:.1f} mi)'
-        elif sf < 400:
-            s -= 2.0
-            n += ', right next to a school (drop-off traffic)'
-    return clip(s, 0.0, 100.0), n
+    hoa_txt = None
+    if h['type'] == 'SFR':
+        if h['hoa'] and h['hoa'] >= 150:
+            s -= 10.0
+            hoa_txt = f"${h['hoa']:.0f}/mo HOA"
+        elif h['hoa'] and h['hoa'] >= 75:
+            s -= 5.0
+            hoa_txt = f"${h['hoa']:.0f}/mo HOA"
+        else:
+            hoa_txt = f"${h['hoa']:.0f}/mo HOA" if h['hoa'] else '$0 HOA'
+    elif h['hoa']:
+        hoa_txt = f"${h['hoa']:.0f}/mo HOA"
+
+    if t.get('cul_de_sac'):
+        s += 3.0
+    if recent_flip:
+        s -= 6.0
+
+    retail = t.get('retail_adj_ft')
+    g_mi = t.get('grocery_mi')
+    g_name = t.get('grocery_name')
+    g_1mi = t.get('groceries_1mi')
+    m_mi = t.get('mall_mi')
+    m_name = t.get('mall_name')
+    dining = t.get('dining_half_mi')
+
+    shop_note = ''
+    if retail is not None and retail <= 120:
+        s -= 8.0
+        shop_note = f'backs onto a shopping lot ({retail} ft — parking and delivery noise)'
+    else:
+        if g_mi is not None:
+            if g_mi <= 0.85:
+                s += 9.0
+            elif g_mi <= 1.4:
+                s += 4.0
+            elif g_mi > 1.6:
+                s -= 8.0
+        if g_1mi is not None and g_1mi >= 3:
+            s += 3.0
+        if m_mi is not None:
+            if m_mi <= 1.5:
+                s += 5.0
+            elif m_mi <= 2.5:
+                s += 2.0
+        if dining is not None and dining >= 10:
+            s += 3.0
+
+        if g_mi is not None and g_name:
+            if m_mi is not None and m_name and m_mi <= 2.5 and m_name.lower() != g_name.lower():
+                if abs(m_mi - g_mi) <= 0.35:
+                    shop_note = f'{g_mi:.1f} mi to {g_name} & {m_name}'
+                else:
+                    shop_note = f'{g_mi:.1f} mi to {g_name}, {m_mi:.1f} mi to {m_name}'
+            else:
+                shop_note = f'{g_mi:.1f} mi to {g_name}'
+            if g_1mi is not None and g_1mi >= 2:
+                shop_note += f' ({g_1mi} supermarkets within 1 mi)'
+            elif g_1mi == 1:
+                shop_note += ' (1 supermarket within 1 mi)'
+        elif m_mi is not None and m_name:
+            shop_note = f'{m_mi:.1f} mi to {m_name}'
+
+    home_parts = [p for p in (hoa_txt, home_txt) if p]
+    if shop_note and home_parts:
+        note = f"{shop_note}; {', '.join(home_parts)}"
+    elif shop_note:
+        note = shop_note
+    else:
+        note = ', '.join(home_parts) or desc
+
+    return clip(s, 0.0, 100.0), note
 
 
 # ---------- Safety caps (post-sum) ----------
@@ -1147,6 +1341,11 @@ def apply_safety_caps(h, v, raw_score, shared_building):
         caps.append((78, f'right on a busy multi-lane road ({b} ft away)'))
         major_flags += 1
 
+    ind = t.get('industrial_ft')
+    if ind is not None and ind <= 150:
+        caps.append((76, 'bordering an industrial warehouse lot'))
+        major_flags += 1
+
     if shared_building:
         caps.append((78, 'in a shared multi-unit building listed as a house'))
         major_flags += 1
@@ -1199,7 +1398,15 @@ def dom_stale_pct(h):
 
 
 # ---------- Weights, city $/sqft benchmarks, and active grading ----------
-W = {'price': 0.35, 'lot': 0.20, 'bones': 0.15, 'hazards': 0.10, 'road': 0.10, 'resale': 0.10}
+W = {
+    'price': 0.30,
+    'lot': 0.18,
+    'schools': 0.15,
+    'bones': 0.12,
+    'hazards': 0.09,
+    'road': 0.08,
+    'resale': 0.08,
+}
 LADDER = [(85, 'Excellent'), (70, 'Good'), (55, 'Fair'), (40, 'Weak'), (0, 'Avoid')]
 
 
@@ -1223,14 +1430,16 @@ for h in active:
 
     p_price_val, why_price, too_cheap = part_price(h['price'], v)
     p_lot_val, why_lot, shared_building, free_yard = part_lot(h)
+    p_schools_val, why_schools = part_schools(h)
     p_bones_val, why_bones, recent_flip = part_bones(h)
     ph = part_hazards(h)
     pr = part_road(h)
-    p_resale_val, why_resale = part_resale(h)
+    p_resale_val, why_resale = part_resale(h, shared_building=shared_building, recent_flip=recent_flip)
 
     parts = {
         'price': (p_price_val, why_price),
         'lot': (p_lot_val, why_lot),
+        'schools': (p_schools_val, why_schools),
         'bones': (p_bones_val, why_bones),
         'hazards': ph[:2],
         'road': pr[:2],
@@ -1420,6 +1629,23 @@ for h in active:
         'flood': t.get('flood'),
         'flood_ins_mo': flood_ins_mo,
         'tsunami': t.get('tsunami'),
+        'school_score': t.get('school_score'),
+        'elem_school': t.get('elem_school'),
+        'mid_school': t.get('mid_school'),
+        'high_school': t.get('high_school'),
+        'school_district': t.get('school_district'),
+        'tract_owner_pct': t.get('tract_owner_pct'),
+        'tract_vacancy_pct': t.get('tract_vacancy_pct'),
+        'park_ft': t.get('park_ft'),
+        'park_name': t.get('park_name'),
+        'grocery_mi': t.get('grocery_mi'),
+        'grocery_name': t.get('grocery_name'),
+        'groceries_1mi': t.get('groceries_1mi'),
+        'mall_mi': t.get('mall_mi'),
+        'mall_name': t.get('mall_name'),
+        'dining_half_mi': t.get('dining_half_mi'),
+        'retail_adj_ft': t.get('retail_adj_ft'),
+        'industrial_ft': t.get('industrial_ft'),
         'per_sqft': round(h['price'] / h['sqft']) if h['sqft'] else None,
         'per_lot_sqft': round(h['price'] / h['lot']) if own_lot(h) else None,
         'per_sqft_vs_city': round(100 * (h['price'] / h['sqft'] / city_pp[h['city']][0] - 1)) if h['city'] in city_pp and h['type'] == 'SFR' else None,
@@ -1448,7 +1674,7 @@ for h in active:
         row['p_' + k] = None if p[0] is None else round(p[0])
         row['why_' + k] = p[1]
     row['reasons'] = (
-        '; '.join(p[1] for k, p in parts.items() if k in ('price', 'lot', 'bones') and p[0] is not None)
+        '; '.join(p[1] for k, p in parts.items() if k in ('price', 'lot', 'schools', 'bones') and p[0] is not None)
         + ''.join('; ' + n for n in extra)
         or 'No estimate, lot or age data'
     )
@@ -1467,8 +1693,8 @@ def meta(src):
 SRC = (
     f"Graded on {TODAY.isoformat()} from {', '.join(SOURCES) or 'local'} listings/sales "
     f"({len(active)} active, {len(sold)} normal sold homes, {FILTERED_OUT_SOLD} non-market deeds filtered) "
-    "with local home-value and rent indexes, 30-year mortgage rate history, and public flood, quake, "
-    "oil-well, street, rail, power-line, and satellite building maps."
+    "with local home-value and rent indexes, 30-year mortgage rate history, and public school, neighborhood, "
+    "park, shopping, flood, quake, oil-well, street, rail, power-line, and satellite building maps."
 )
 json.dump({'rows': graded, 'meta': meta(SRC)}, open(os.path.join(OUT, 'listings.json'), 'w'), indent=1)
 json.dump({'rows': test_rows, 'meta': meta(SRC)}, open(os.path.join(OUT, 'test.json'), 'w'), indent=1)
