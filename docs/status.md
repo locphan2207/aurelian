@@ -1,25 +1,26 @@
 # Status, results, and published pages
 
-## Live results on 21 Dec 2026 (`v4` grader)
+## Live results on 21 Dec 2026 (`v4.1` 7-check grader)
 
-- **Live web app:** https://aurelian.cloud.run (Design H — swipe, all homes, map, plain-English `How scores work` guide, `Today` vs. `5.5%` rate toggle, and side-by-side compare; Cloud Run `aurelian-web` in `us-west1`).
-- **Active listings graded:** **333 / 334 (99.7%)** across West OC (Fountain Valley `32/32`, Huntington Beach `184/184`, Westminster `43/43`, Garden Grove `74/75`; 100% carry `v4` rate, ADU, flip, and safety-cap fields).
-- **Grade breakdown:** **22 Excellent**, **87 Good**, **135 Fair**, **27 Weak**, **62 Avoid**. **100** listings have a safety cap applied; **0** safety-capped homes score `85+ Excellent`.
+- **Live web app:** https://aurelian.cloud.run (Design H — swipe, all homes, map, 7 self-explaining check cards, `Top-rated assigned schools only (80+)` filter, plain-English `How scores work` guide, `Today` vs. `5.5%` rate toggle, and 7-check side-by-side compare; Cloud Run `aurelian-web` in `us-west1`).
+- **Active listings graded:** **333 / 334 (99.7%)** across West OC (Fountain Valley `32/32`, Huntington Beach `184/184`, Westminster `43/43`, Garden Grove `74/75`; **100%** carry `v4.1` 7-check fields including assigned school triad, homeowner stability, walkable parks, nearest supermarket/shopping center, and industrial/retail-dock checks).
+- **Grade breakdown:** **22 Excellent**, **97 Good**, **129 Fair**, **24 Weak**, **61 Avoid** (1 `No score yet`). **109** listings have a safety cap applied; **0** safety-capped homes score `85+ Excellent`. **205 / 334** active listings have top-rated assigned public schools (`80+`).
 - **Top 6 live listings:**
-  1. **13631 Sutter Dr** (Westminster) — `92 Excellent` (ask $968K, est $1.20M, 4bd/2ba, 1,386 sq ft)
-  2. **16351 Birdie Ln** (Huntington Beach) — `91 Excellent` (ask $1.05M, est $1.28M, 4bd/2ba, 1,267 sq ft)
-  3. **9411 Castlegate Dr** (Huntington Beach) — `91 Excellent` (ask $1.30M, est $1.58M, 4bd/2ba, 1,493 sq ft)
-  4. **18337 Basswood St** (Fountain Valley) — `90 Excellent` (ask $1.20M, est $1.41M, 4bd/2ba, 1,638 sq ft)
-  5. **8322 Varas Cir E** (Huntington Beach) — `90 Excellent` (ask $1.60M, est $2.00M, 5bd/3ba, 2,288 sq ft)
-  6. **8681 Hazard Ave** (Westminster) — `90 Excellent` (ask $895K, est $1.14M, 4bd/2ba, 1,285 sq ft)
+  1. **18337 Basswood St** (Fountain Valley) — `91 Excellent` (ask $1.20M, est $1.41M, 4bd/2ba, 1,638 sq ft, schools 92/100)
+  2. **9411 Castlegate Dr** (Huntington Beach) — `90 Excellent` (ask $1.30M, est $1.58M, 4bd/2ba, 1,493 sq ft, schools 87/100)
+  3. **8322 Varas Cir E** (Huntington Beach) — `90 Excellent` (ask $1.60M, est $2.00M, 5bd/3ba, 2,288 sq ft, schools 84/100)
+  4. **6381 Rutgers Cir** (Huntington Beach) — `89 Excellent` (ask $1.04M, est $1.25M, 3bd/2ba, 1,412 sq ft, schools 78/100)
+  5. **16351 Birdie Ln** (Huntington Beach) — `89 Excellent` (ask $1.05M, est $1.28M, 4bd/2ba, 1,267 sq ft, schools 80/100)
+  6. **20231 Big Bend Ln** (Huntington Beach) — `89 Excellent` (ask $1.35M, est $1.51M, 3bd/2ba, 1,494 sq ft, schools 87/100)
 - **Backtest accuracy (`v4`, strictly causal):** **8.4% median miss** (`57.1%` within 10%, `+0.4%` bias) on the 1,052-home `v2` overlap, and **8.7% median miss** (`55.3%` within 10%, `+0.6%` bias) across all 1,307 normal sales. See [docs/backtest.md](backtest.md).
 
 ## Resolved open items
 
 - **Huntington Beach & recent sold comps:** Automated via the rolling RentCast + Firestore `sold_comps` pipeline (`aurelian-refresh` Cloud Run Job, capped at 50 calls/month; `FETCH_MODE=active` uses 4 calls per run).
-- **Schools, satellite footprints, rail/power lines, live mortgage rates, and rents:** Cached in `gs://aurelian-house-grader-data` (`schools.json`, `buildings.parquet`, `rail.parquet`, `power.parquet`, `pmms_history.csv`, `zori.csv`) and wired into `v4` grading.
+- **Assigned school ratings, neighborhood homeownership/parks, and supermarket/mall proximity (`v4.1`):** Cached in `gs://aurelian-house-grader-data` (`market/school_ratings.json`, `geo/oc-west/school_attendance.json`, `market/census_income.json` with `owner_occupied_pct` and `vacancy_pct`, `geo/oc-west/places.parquet`, `geo/oc-west/land_use.parquet`) and wired into the 7-check grader (`Schools & neighborhood` 15%, `Shops, malls & resale` 8%, plus retail-dock and industrial-yard street penalties/caps) and Design H UI.
+- **Satellite footprints, rail/power lines, live mortgage rates, and rents:** Cached in `gs://aurelian-house-grader-data` (`schools.json`, `buildings.parquet`, `rail.parquet`, `power.parquet`, `pmms_history.csv`, `zori.csv`) and wired into grading.
 - **Neighbourhood income (Census):** Cached (`census_income.json` + `tracts.json`) and tested out-of-sample; intentionally excluded from `value()` because it worsened median price error (`8.38%` → `9.19%`).
-- **Design H web app & plain-English grading guide:** Built and live at https://aurelian.cloud.run with self-explaining check cards, safety-cap banners, rate toggle, and `How scores work` modal/sheet.
+- **Design H web app & plain-English grading guide:** Built and live at https://aurelian.cloud.run with 7 self-explaining check cards, safety-cap banners, rate toggle, `Top-rated assigned schools only (80+)` filter, and `How scores work` modal/sheet.
 
 ## Remaining open items
 
