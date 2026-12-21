@@ -119,6 +119,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  container-type: inline-size;
+  container-name: detail-panel;
 }
 
 .detail-body {
@@ -126,6 +128,29 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+}
+
+@container detail-panel (min-width: 660px) {
+  .detail-body {
+    padding: var(--space-7) var(--space-10) var(--space-6);
+    gap: var(--space-6);
+  }
+
+  .detail-prices {
+    gap: var(--space-4);
+  }
+
+  .detail-price-tile {
+    padding: var(--space-5);
+  }
+
+  .detail-price-value {
+    font-size: var(--text-xl);
+  }
+
+  .detail-comps {
+    padding: var(--space-5) var(--space-6);
+  }
 }
 
 .detail-heading {

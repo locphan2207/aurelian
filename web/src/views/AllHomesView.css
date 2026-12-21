@@ -499,7 +499,24 @@
 .all-homes-detail-slot {
   display: flex;
   align-items: stretch;
-  flex: none;
+  flex: 0 0 clamp(var(--panel-width), calc(var(--panel-width) + (100vw - 1440px) * 0.65), 1120px);
+  width: clamp(var(--panel-width), calc(var(--panel-width) + (100vw - 1440px) * 0.65), 1120px);
+  min-width: 0;
+}
+
+.all-homes-detail-slot .detail-panel {
+  width: 100%;
+}
+
+@media (min-width: 1800px) {
+  .all-homes {
+    gap: var(--gutter);
+  }
+
+  .all-homes-thead,
+  .all-homes-row {
+    gap: var(--space-6);
+  }
 }
 
 .all-homes-phone-sheet-backdrop {
