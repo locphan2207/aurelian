@@ -95,7 +95,7 @@ def stream_layer(fs, release, sub_path, columns, out_name, bbox, extra_filter=No
 
 
 def main():
-    p = argparse.ArgumentParser(description='Stream Overture rail, power, and building parquets into geo/.')
+    p = argparse.ArgumentParser(description='Stream Overture rail, power, building, places, and land_use parquets into geo/.')
     p.add_argument('release', nargs='?', default=DEFAULT_RELEASE, help=f'Overture release (default: {DEFAULT_RELEASE})')
     p.add_argument('--bbox', default=os.environ.get('AREA_BOX', DEFAULT_BOX), help='xmin,ymin,xmax,ymax')
     args = p.parse_args()
@@ -128,6 +128,22 @@ def main():
         'theme=buildings/type=building',
         columns=['id', 'subtype', 'class', 'height', 'num_floors', 'geometry'],
         out_name='buildings.parquet',
+        bbox=bbox,
+    )
+    stream_layer(
+        fs,
+        args.release,
+        'theme=places/type=place',
+        columns=['id', 'names', 'brand', 'basic_category', 'taxonomy', 'confidence', 'operating_status', 'geometry'],
+        out_name='places.parquet',
+        bbox=bbox,
+    )
+    stream_layer(
+        fs,
+        args.release,
+        'theme=base/type=land_use',
+        columns=['id', 'subtype', 'class', 'names', 'geometry'],
+        out_name='land_use.parquet',
         bbox=bbox,
     )
 
