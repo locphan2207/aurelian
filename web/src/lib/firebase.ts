@@ -1,13 +1,20 @@
 import { initializeApp, getApps, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import {
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  onAuthStateChanged,
+  setPersistence,
   signInWithPopup,
   signInWithRedirect,
   signOut,
-  onAuthStateChanged,
-  getRedirectResult,
   type Auth,
+  type Persistence,
   type User,
 } from 'firebase/auth';
 import {
@@ -31,9 +38,30 @@ export interface FirebaseAppletConfig extends FirebaseOptions {
   firestoreDatabaseId?: string;
 }
 
+export interface AuthStartupResult {
+  user: User | null;
+  redirectError: Error | null;
+}
+
 interface ConfigModule {
   default?: FirebaseAppletConfig;
 }
+
+// Prefer durable localStorage (same store that keeps saved/skipped lists across restarts),
+// with IndexedDB second so @firebase/auth automatically migrates any prior IndexedDB
+// sessions into localStorage on first load, and sessionStorage as a final browser fallback.
+export const AUTH_PERSISTENCE_ORDER: Persistence[] = [
+  browserLocalPersistence,
+  indexedDBLocalPersistence,
+  browserSessionPersistence,
+];
+
+const AUTH_STORAGE_PROBE_KEY = '__aurelian_auth_storage_probe__';
+const IGNORED_REDIRECT_ERROR_CODES = new Set([
+  'auth/popup-closed-by-user',
+  'auth/cancelled-popup-request',
+  'auth/no-auth-event',
+]);
 
 // Dynamically import firebase-applet-config.json if present at repo root (or web/)
 // so the frontend builds cleanly both before and after issue #9 merges it.
@@ -67,6 +95,73 @@ function resolveFirebaseConfig(): FirebaseAppletConfig | null {
   return null;
 }
 
+export function canUseLocalStorage(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const storage = window.localStorage;
+    if (!storage) return false;
+    storage.setItem(AUTH_STORAGE_PROBE_KEY, '1');
+    storage.removeItem(AUTH_STORAGE_PROBE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function createFirebaseAuth(app: FirebaseApp): Auth {
+  try {
+    return initializeAuth(app, {
+      persistence: AUTH_PERSISTENCE_ORDER,
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (code === 'auth/already-initialized') {
+      return getAuth(app);
+    }
+    throw err;
+  }
+}
+
+export async function ensureLocalAuthPersistence(targetAuth: Auth): Promise<void> {
+  // Probe localStorage before calling setPersistence: @firebase/auth's setPersistence()
+  // does not re-check _isAvailable(), so switching to localStorage while it is blocked
+  // (e.g. strict private mode) would succeed silently and then throw during sign-in.
+  if (!canUseLocalStorage()) return;
+  try {
+    await setPersistence(targetAuth, browserLocalPersistence);
+  } catch {
+    // Keep whichever fallback persistence initializeAuth selected.
+  }
+}
+
+export async function settleAuthStartup(targetAuth: Auth): Promise<AuthStartupResult> {
+  let redirectError: Error | null = null;
+  let redirectUser: User | null = null;
+
+  try {
+    await targetAuth.authStateReady();
+  } catch {
+    // Continue to check redirect result and currentUser even if readiness rejects.
+  }
+
+  try {
+    const redirectResult = await getRedirectResult(targetAuth);
+    redirectUser = redirectResult?.user ?? null;
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (!IGNORED_REDIRECT_ERROR_CODES.has(code)) {
+      redirectError =
+        err instanceof Error ? err : new Error('Google sign-in could not be completed.');
+    }
+  }
+
+  return {
+    user: targetAuth.currentUser ?? redirectUser,
+    redirectError,
+  };
+}
+
 const resolvedConfig = resolveFirebaseConfig();
 
 export const isFirebaseConfigured = Boolean(resolvedConfig);
@@ -74,17 +169,16 @@ export const isFirebaseConfigured = Boolean(resolvedConfig);
 let firebaseApp: FirebaseApp | null = null;
 let firebaseAuth: Auth | null = null;
 let firestoreDb: Firestore | null = null;
+let authStartupPromise: Promise<AuthStartupResult> | null = null;
 
 if (resolvedConfig) {
   firebaseApp = getApps().length > 0 ? getApps()[0] : initializeApp(resolvedConfig);
-  firebaseAuth = getAuth(firebaseApp);
+  firebaseAuth = createFirebaseAuth(firebaseApp);
   const databaseId = resolvedConfig.firestoreDatabaseId;
   firestoreDb =
     databaseId && databaseId !== '(default)'
       ? getFirestore(firebaseApp, databaseId)
       : getFirestore(firebaseApp);
-  // Silently settle any pending redirect sign-in result.
-  void getRedirectResult(firebaseAuth).catch(() => undefined);
 }
 
 export const auth = firebaseAuth;
@@ -93,10 +187,25 @@ export const db = firestoreDb;
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+export function waitForAuthReady(): Promise<AuthStartupResult> {
+  if (!auth) {
+    return Promise.resolve({ user: null, redirectError: null });
+  }
+  const activeAuth = auth;
+  if (!authStartupPromise) {
+    authStartupPromise = settleAuthStartup(activeAuth);
+  }
+  return authStartupPromise.then(({ redirectError }) => ({
+    user: activeAuth.currentUser,
+    redirectError,
+  }));
+}
+
 export async function signInWithGooglePopupOrRedirect(): Promise<User | null> {
   if (!auth) {
     throw new Error('Sign-in is not configured yet for this build.');
   }
+  await ensureLocalAuthPersistence(auth);
   try {
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
