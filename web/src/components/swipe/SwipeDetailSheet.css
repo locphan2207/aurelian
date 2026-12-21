@@ -177,6 +177,12 @@
   color: var(--under);
 }
 
+.swipe-sheet-price-sub {
+  font-style: normal;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
 .swipe-sheet-monthly {
   font-size: var(--text-label);
   color: var(--text-soft);

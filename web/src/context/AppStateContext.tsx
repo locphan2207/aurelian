@@ -203,6 +203,9 @@ export interface AppStateContextValue {
   checkAddressOpen: boolean;
   openCheckAddress: () => void;
   closeCheckAddress: () => void;
+  howScoringOpen: boolean;
+  openHowScoring: () => void;
+  closeHowScoring: () => void;
   activeAddressCheck: ActiveAddressCheck | null;
   setActiveAddressCheck: (check: ActiveAddressCheck | null) => void;
   clearAddressCheck: () => void;
@@ -237,6 +240,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [signInPromptOpen, setSignInPromptOpen] = useState<boolean>(false);
   const [checkAddressOpen, setCheckAddressOpen] = useState<boolean>(false);
+  const [howScoringOpen, setHowScoringOpen] = useState<boolean>(false);
   const [activeAddressCheck, setActiveAddressCheckState] = useState<ActiveAddressCheck | null>(() =>
     readStoredActiveCheck(),
   );
@@ -643,6 +647,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setCheckAddressOpen(false);
   }, []);
 
+  const openHowScoring = useCallback(() => {
+    setHowScoringOpen(true);
+  }, []);
+
+  const closeHowScoring = useCallback(() => {
+    setHowScoringOpen(false);
+  }, []);
+
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
     try {
@@ -731,6 +743,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       checkAddressOpen,
       openCheckAddress,
       closeCheckAddress,
+      howScoringOpen,
+      openHowScoring,
+      closeHowScoring,
       activeAddressCheck,
       setActiveAddressCheck,
       clearAddressCheck,
@@ -771,6 +786,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       checkAddressOpen,
       openCheckAddress,
       closeCheckAddress,
+      howScoringOpen,
+      openHowScoring,
+      closeHowScoring,
       activeAddressCheck,
       setActiveAddressCheck,
       clearAddressCheck,

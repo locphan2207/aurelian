@@ -343,8 +343,38 @@ export function FilterPopover({
           </div>
 
           <div className="filter-section">
-            <span className="filter-label">Hide flags</span>
+            <span className="filter-label">Bargain &amp; safety filters</span>
             <div className="filter-toggles">
+              <label className="filter-toggle-row">
+                <input
+                  type="checkbox"
+                  checked={filters.strongBargainOnly}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, strongBargainOnly: e.target.checked }))
+                  }
+                />
+                <span>Strong room to bargain only</span>
+              </label>
+              <label className="filter-toggle-row">
+                <input
+                  type="checkbox"
+                  checked={filters.hideRecentFlips}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, hideRecentFlips: e.target.checked }))
+                  }
+                />
+                <span>Hide quick investor markups</span>
+              </label>
+              <label className="filter-toggle-row">
+                <input
+                  type="checkbox"
+                  checked={filters.hideNuisances}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, hideNuisances: e.target.checked }))
+                  }
+                />
+                <span>Hide train tracks, power towers &amp; oil wells</span>
+              </label>
               <label className="filter-toggle-row">
                 <input
                   type="checkbox"
@@ -363,7 +393,7 @@ export function FilterPopover({
                     setFilters((prev) => ({ ...prev, hideFlood: e.target.checked }))
                   }
                 />
-                <span>Hide flood zones (A, AE, V, VE)</span>
+                <span>Hide flood-insurance zones</span>
               </label>
               <label className="filter-toggle-row">
                 <input

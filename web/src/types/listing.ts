@@ -82,6 +82,42 @@ export interface GradeListing {
   price_history: PriceHistoryItem[];
   active: boolean;
   market_id: string;
+
+  // Optional v4 grading, hazard, rate, and rental fields (gracefully fall back on older docs)
+  raw_score?: number | null;
+  cap_reason?: string | null;
+  miss_pct?: number | null;
+  ceiling_estimate?: number | null;
+  flip_headroom_pct?: number | null;
+  net_flip_headroom?: number | null;
+  offer_discount_pct?: number | null;
+  recent_flip?: boolean | null;
+  rail_ft?: number | null;
+  hv_power_ft?: number | null;
+  active_well_ft?: number | null;
+  corner_lot?: boolean | null;
+  cul_de_sac?: boolean | null;
+  detached_struct_sqft?: number | null;
+  shared_building?: boolean | null;
+  flood_ins_mo?: number | null;
+  rate_now?: number | null;
+  rate_low?: number | null;
+  comp_rate?: number | null;
+  monthly_low_rate?: number | null;
+  monthly_offer?: number | null;
+  buydown_credit?: number | null;
+  buydown_rate?: number | null;
+  monthly_buydown?: number | null;
+  buy_now_refi_win_mo?: number | null;
+  prop13_annual_save?: number | null;
+  bargain_leverage?: 'strong' | 'moderate' | 'tight' | string | null;
+  bargain_note?: string | null;
+  rent_house?: number | null;
+  rent_adu?: number | null;
+  adu_build_cost?: number | null;
+  net_monthly_with_adu?: number | null;
+  breakeven_rate?: number | null;
+  zip_rent_growth_pct?: number | null;
 }
 
 export interface FilterState {
@@ -97,6 +133,9 @@ export interface FilterState {
   hideBusyRoad: boolean;
   hideFlood: boolean;
   hideTooCheap: boolean;
+  strongBargainOnly: boolean;
+  hideRecentFlips: boolean;
+  hideNuisances: boolean;
   searchQuery: string;
 }
 
@@ -113,5 +152,8 @@ export const DEFAULT_FILTERS: FilterState = {
   hideBusyRoad: false,
   hideFlood: false,
   hideTooCheap: false,
+  strongBargainOnly: false,
+  hideRecentFlips: false,
+  hideNuisances: false,
   searchQuery: '',
 };

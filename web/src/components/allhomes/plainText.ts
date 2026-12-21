@@ -2,11 +2,77 @@ import type { FilterState, GradeListing, SortOption } from '@/types/listing';
 import { computeFreeYard, fmtShortPrice, gradeWord } from '@/lib/format';
 import { isHighFloodZone } from '@/lib/filter';
 
-export interface CheckRowData {
-  key: 'price' | 'lot' | 'bones' | 'hazards' | 'road' | 'resale';
+export type CheckKey = 'price' | 'lot' | 'bones' | 'hazards' | 'road' | 'resale';
+
+export interface CheckMeta {
+  key: CheckKey;
   label: string;
+  weightNum: number;
   weight: string;
+  weightLabel: string;
+  subtitle: string;
+}
+
+export const CHECK_META: readonly CheckMeta[] = [
+  {
+    key: 'price',
+    label: 'Price deal',
+    weightNum: 35,
+    weight: '35%',
+    weightLabel: '35% of score',
+    subtitle: 'Checks asking price vs. nearby sales & room to remodel',
+  },
+  {
+    key: 'lot',
+    label: 'Yard & rental space',
+    weightNum: 20,
+    weight: '20%',
+    weightLabel: '20% of score',
+    subtitle: 'Checks open yard left for a small backyard home (ADU)',
+  },
+  {
+    key: 'bones',
+    label: 'Home age & layout',
+    weightNum: 15,
+    weight: '15%',
+    weightLabel: '15% of score',
+    subtitle: 'Checks build era (pipes/paint), bed-to-bath balance & quick flips',
+  },
+  {
+    key: 'hazards',
+    label: 'Flood & quake safety',
+    weightNum: 10,
+    weight: '10%',
+    weightLabel: '10% of score',
+    subtitle: 'Checks flood insurance zones, quake ground, fire & oil wells',
+  },
+  {
+    key: 'road',
+    label: 'Quiet street',
+    weightNum: 10,
+    weight: '10%',
+    weightLabel: '10% of score',
+    subtitle: 'Checks distance from freeways, busy traffic, trains & power towers',
+  },
+  {
+    key: 'resale',
+    label: 'Easy to resell',
+    weightNum: 10,
+    weight: '10%',
+    weightLabel: '10% of score',
+    subtitle: 'Checks monthly HOA fee drag & family-friendly bedroom count',
+  },
+] as const;
+
+export interface CheckRowData extends CheckMeta {
   score: number | null;
+  reason: string;
+}
+
+export interface ScoreCapInfo {
+  rawWeighted: number;
+  score: number;
+  gradeLabel: string;
   reason: string;
 }
 
@@ -62,7 +128,7 @@ export const SORT_OPTIONS: readonly { value: SortOption; label: string; shortLab
 ];
 
 export const FREE_YARD_TOOLTIP =
-  'Lot left after the house, in sq ft. 2,500+ leaves room for an ADU (a small second home) or a big garden.';
+  'Open yard left after the house, in sq ft. 2,500+ leaves room for a backyard unit (ADU — a small second home you can rent out) or a big garden.';
 
 export function sortOptionMeta(sortBy: SortOption) {
   return SORT_OPTIONS.find((opt) => opt.value === sortBy) ?? SORT_OPTIONS[0];
@@ -75,18 +141,44 @@ function capitalizeFirst(text: string): string {
 }
 
 /**
- * Translates raw grader hazard notes into plain English without data-source jargon
- * (e.g., "FEMA zone X" -> "Low flood risk: flood insurance not required") while keeping real numbers.
+ * Strips industry jargon and data-vendor names from any raw grader string.
+ */
+export function sanitizePlainReason(raw: string): string {
+  return raw
+    .replace(/\barm['’]?s-length\s+comps?\b/gi, 'normal nearby home sales')
+    .replace(/\bcomps?\b/gi, 'nearby sales')
+    .replace(/\bbuydown\b/gi, 'rate help')
+    .replace(/\bbuyer\s+leverage\b/gi, 'room to bargain')
+    .replace(/\bcash-flows\s+positive\b/gi, 'rent covers the mortgage')
+    .replace(/\beasements?\b/gi, 'underground pipe or wire rules')
+    .replace(/\brecent\s+flip\b/gi, 'quick investor markup (resold within 2 years)')
+    .replace(/\bFEMA\s+zone\s+V[A-Za-z0-9-]*/gi, 'Coastal flood zone (flood insurance required)')
+    .replace(/\bFEMA\s+zone\s+A[A-Za-z0-9-]*/gi, 'Flood insurance required')
+    .replace(/\bFEMA\s+zone\s+X\b/gi, 'Low flood risk (flood insurance not required)')
+    .replace(/\bFEMA\b/gi, 'flood map')
+    .replace(/\bZORI\b/gi, 'local rent data')
+    .replace(/\bOverture\b/gi, 'street maps')
+    .trim();
+}
+
+/**
+ * Translates raw grader hazard notes into plain English without data-source names
+ * while preserving exact numbers.
  */
 function plainHazardReason(raw: string | null, listing: GradeListing): string {
+  const floodCostNote =
+    listing.flood_ins_mo != null && listing.flood_ins_mo > 0
+      ? ` (~$${Math.round(listing.flood_ins_mo)}/mo)`
+      : '';
+
   if (!raw || !raw.trim()) {
     if (isHighFloodZone(listing.flood)) {
       const upper = (listing.flood ?? '').trim().toUpperCase();
       return upper.startsWith('V')
-        ? 'Coastal flood zone: flood insurance required'
-        : 'High flood risk: flood insurance required';
+        ? `Coastal flood zone: flood insurance required${floodCostNote}`
+        : `High flood risk: flood insurance required${floodCostNote}`;
     }
-    return 'Low flood risk: no flood, tsunami, or oil-well flags';
+    return 'Low flood risk: flood insurance not required, no tsunami or oil-well flags';
   }
 
   const parts = raw
@@ -99,10 +191,10 @@ function plainHazardReason(raw: string | null, listing: GradeListing): string {
         return 'Low flood risk: flood insurance not required';
       }
       if (/^fema\s+zone\s+v/i.test(part)) {
-        return 'Coastal flood zone: flood insurance required';
+        return `Coastal flood zone: flood insurance required${floodCostNote}`;
       }
       if (/^fema\s+zone\s+a/i.test(part)) {
-        return 'Flood zone: flood insurance required';
+        return `Flood insurance required${floodCostNote}`;
       }
       if (lower === 'no flood, tsunami or oil-well flags') {
         return 'Low flood risk: flood insurance not required, no tsunami or oil-well flags';
@@ -113,7 +205,7 @@ function plainHazardReason(raw: string | null, listing: GradeListing): string {
       if (lower.startsWith('soft-ground quake zone')) {
         return 'Soft-ground quake zone (same as 88% of local homes)';
       }
-      return capitalizeFirst(part.replace(/\bFEMA\b/gi, 'flood-map'));
+      return capitalizeFirst(sanitizePlainReason(part));
     });
 
   return parts.join('; ');
@@ -121,17 +213,17 @@ function plainHazardReason(raw: string | null, listing: GradeListing): string {
 
 function plainPriceReason(raw: string | null, listing: GradeListing): string {
   if (listing.score == null || listing.estimate == null) {
-    return 'Fewer than 3 similar sales within 1 mile in the past year';
+    return 'Fewer than 3 normal nearby home sales within 1 mile in the past year';
   }
   if (!raw || !raw.trim()) {
     return `Compared against ${listing.comps_used} nearby similar sales`;
   }
-  return capitalizeFirst(raw);
+  return capitalizeFirst(sanitizePlainReason(raw));
 }
 
 function plainLotReason(raw: string | null, listing: GradeListing): string {
   if (raw && raw.trim()) {
-    return capitalizeFirst(raw);
+    return capitalizeFirst(sanitizePlainReason(raw));
   }
   const yard = computeFreeYard(listing);
   if (isSharedLot(listing)) {
@@ -140,14 +232,21 @@ function plainLotReason(raw: string | null, listing: GradeListing): string {
       : 'Shared lot in an HOA complex: no private yard';
   }
   if (yard == null) return 'Lot size not listed';
-  if (yard >= 2500) return `${yard.toLocaleString('en-US')} sq ft free yard: room for a backyard ADU`;
-  if (yard >= 1500) return `${yard.toLocaleString('en-US')} sq ft free yard: tight for a detached ADU`;
-  return `${yard.toLocaleString('en-US')} sq ft free yard: no room for an ADU`;
+  if (yard >= 2500) {
+    return `${yard.toLocaleString('en-US')} sq ft open yard: room for a backyard unit (ADU)`;
+  }
+  if (yard >= 1500) {
+    return `${yard.toLocaleString('en-US')} sq ft open yard: tight for a separate backyard unit (ADU)`;
+  }
+  return `${yard.toLocaleString('en-US')} sq ft open yard: too small for a backyard unit (ADU)`;
 }
 
 function plainBonesReason(raw: string | null, listing: GradeListing): string {
   if (raw && raw.trim()) {
-    return capitalizeFirst(raw);
+    return capitalizeFirst(sanitizePlainReason(raw));
+  }
+  if (listing.recent_flip) {
+    return 'Quick investor markup (resold within 2 years) — inspect remodel quality closely';
   }
   if (listing.built == null) return 'Year built not listed';
   return `Built ${listing.built}${listing.built < 1978 ? ' (test for lead and asbestos)' : ''}`;
@@ -155,7 +254,13 @@ function plainBonesReason(raw: string | null, listing: GradeListing): string {
 
 function plainRoadReason(raw: string | null, listing: GradeListing): string {
   if (raw && raw.trim()) {
-    return capitalizeFirst(raw);
+    return capitalizeFirst(sanitizePlainReason(raw));
+  }
+  if (listing.hv_power_ft != null && listing.hv_power_ft <= 300) {
+    return `${Math.round(listing.hv_power_ft)} ft from high-voltage power towers`;
+  }
+  if (listing.rail_ft != null && listing.rail_ft <= 300) {
+    return `${Math.round(listing.rail_ft)} ft from train tracks`;
   }
   if (listing.busy_ft != null && listing.busy_ft <= 300) {
     return `${Math.round(listing.busy_ft)} ft from a major road`;
@@ -163,62 +268,113 @@ function plainRoadReason(raw: string | null, listing: GradeListing): string {
   if (listing.freeway_ft != null && listing.freeway_ft <= 500) {
     return `${Math.round(listing.freeway_ft)} ft from a freeway: air-quality guidance says avoid within 500 ft`;
   }
-  return 'Quiet street, away from major roads and freeways';
+  return 'Quiet street, away from freeways, major roads, and train tracks';
 }
 
 function plainResaleReason(raw: string | null, listing: GradeListing): string {
   if (raw && raw.trim()) {
-    return capitalizeFirst(raw);
+    return capitalizeFirst(sanitizePlainReason(raw));
   }
   const typeWord = listing.type === 'Townhouse' ? 'Townhouse' : 'House';
   return listing.beds != null ? `${typeWord}, ${listing.beds} beds` : typeWord;
 }
 
 export function buildCheckRows(listing: GradeListing): CheckRowData[] {
-  return [
-    {
-      key: 'price',
-      label: 'Price',
-      weight: '30%',
-      score: listing.p_price,
-      reason: plainPriceReason(listing.why_price, listing),
-    },
-    {
-      key: 'lot',
-      label: 'Lot',
-      weight: '20%',
-      score: listing.p_lot,
-      reason: plainLotReason(listing.why_lot, listing),
-    },
-    {
-      key: 'bones',
-      label: 'Age',
-      weight: '15%',
-      score: listing.p_bones,
-      reason: plainBonesReason(listing.why_bones, listing),
-    },
-    {
-      key: 'hazards',
-      label: 'Hazards',
-      weight: '10%',
-      score: listing.p_hazards,
-      reason: plainHazardReason(listing.why_hazards, listing),
-    },
-    {
-      key: 'road',
-      label: 'Road',
-      weight: '10%',
-      score: listing.p_road,
-      reason: plainRoadReason(listing.why_road, listing),
-    },
-    {
-      key: 'resale',
-      label: 'Resale',
-      weight: '10%',
-      score: listing.p_resale,
-      reason: plainResaleReason(listing.why_resale, listing),
-    },
-  ];
+  const scores: Record<CheckKey, number | null> = {
+    price: listing.p_price,
+    lot: listing.p_lot,
+    bones: listing.p_bones,
+    hazards: listing.p_hazards,
+    road: listing.p_road,
+    resale: listing.p_resale,
+  };
+
+  const reasons: Record<CheckKey, string> = {
+    price: plainPriceReason(listing.why_price, listing),
+    lot: plainLotReason(listing.why_lot, listing),
+    bones: plainBonesReason(listing.why_bones, listing),
+    hazards: plainHazardReason(listing.why_hazards, listing),
+    road: plainRoadReason(listing.why_road, listing),
+    resale: plainResaleReason(listing.why_resale, listing),
+  };
+
+  return CHECK_META.map((meta) => ({
+    ...meta,
+    score: scores[meta.key],
+    reason: reasons[meta.key],
+  }));
+}
+
+/**
+ * Detects when a safety or location cap held the home's overall score at least 5 points
+ * below the weighted sum of its 6 checks.
+ */
+export function computeScoreCapInfo(listing: GradeListing): ScoreCapInfo | null {
+  if (listing.score == null) return null;
+
+  let rawWeighted: number | null = null;
+  if (listing.raw_score != null && Number.isFinite(listing.raw_score)) {
+    rawWeighted = Math.round(listing.raw_score);
+  } else {
+    const scores: Record<CheckKey, number | null> = {
+      price: listing.p_price,
+      lot: listing.p_lot,
+      bones: listing.p_bones,
+      hazards: listing.p_hazards,
+      road: listing.p_road,
+      resale: listing.p_resale,
+    };
+    let weightedSum = 0;
+    let totalWeight = 0;
+    for (const meta of CHECK_META) {
+      const s = scores[meta.key];
+      if (s != null && Number.isFinite(s)) {
+        weightedSum += s * meta.weightNum;
+        totalWeight += meta.weightNum;
+      }
+    }
+    if (totalWeight > 0) {
+      rawWeighted = Math.round(weightedSum / totalWeight);
+    }
+  }
+
+  if (rawWeighted == null || rawWeighted - listing.score < 5) {
+    return null;
+  }
+
+  let reason = listing.cap_reason ? sanitizePlainReason(listing.cap_reason) : '';
+  if (reason) {
+    // Normalize leading phrase so it reads smoothly in "homes <reason> are capped..."
+    reason = reason.charAt(0).toLowerCase() + reason.slice(1);
+    reason = reason.replace(/\.$/, '');
+  } else if (isHighFloodZone(listing.flood)) {
+    reason = 'in a mandatory flood-insurance zone';
+  } else if (listing.freeway_ft != null && listing.freeway_ft <= 150) {
+    reason = `within 150 ft of a freeway (${Math.round(listing.freeway_ft)} ft away)`;
+  } else if (
+    (listing.active_well_ft != null && listing.active_well_ft <= 150) ||
+    (listing.well_ft != null && listing.well_ft <= 150)
+  ) {
+    const dist = Math.round(listing.active_well_ft ?? listing.well_ft ?? 150);
+    reason = `within 150 ft of an oil well (${dist} ft away)`;
+  } else if (listing.hv_power_ft != null && listing.hv_power_ft <= 100) {
+    reason = `within 100 ft of high-voltage power towers (${Math.round(listing.hv_power_ft)} ft away)`;
+  } else if (listing.rail_ft != null && listing.rail_ft <= 100) {
+    reason = `within 100 ft of train tracks (${Math.round(listing.rail_ft)} ft away)`;
+  } else if (listing.busy_ft != null && listing.busy_ft <= 150) {
+    reason = `right on a busy multi-lane road (${Math.round(listing.busy_ft)} ft away)`;
+  } else if (listing.too_cheap) {
+    reason = 'priced 20%+ below nearby sales';
+  } else {
+    reason = 'with a major safety or location flag';
+  }
+
+  return {
+    rawWeighted,
+    score: listing.score,
+    gradeLabel: gradeWord(listing.score),
+    reason,
+  };
 }
 
 export function isSharedLot(
@@ -257,12 +413,18 @@ export function buildDetailTags(listing: GradeListing): DetailTag[] {
   const yard = computeFreeYard(listing);
 
   if (yard != null && yard >= 2500) {
-    tags.push({ label: 'Room for ADU', tone: 'positive' });
+    tags.push({ label: 'Room for backyard unit (ADU)', tone: 'positive' });
+  }
+
+  if (listing.cul_de_sac) {
+    tags.push({ label: 'Cul-de-sac street', tone: 'positive' });
   }
 
   const quietRoad =
     (listing.busy_ft == null || listing.busy_ft > 300) &&
     (listing.freeway_ft == null || listing.freeway_ft > 1000) &&
+    (listing.rail_ft == null || listing.rail_ft > 300) &&
+    (listing.hv_power_ft == null || listing.hv_power_ft > 300) &&
     (listing.p_road == null || listing.p_road >= 90);
   if (quietRoad && listing.p_road != null) {
     tags.push({ label: 'Quiet street', tone: 'positive' });
@@ -272,14 +434,24 @@ export function buildDetailTags(listing: GradeListing): DetailTag[] {
     tags.push({ label: 'Too cheap to trust', tone: 'warning' });
   }
 
+  if (listing.recent_flip) {
+    tags.push({ label: 'Quick investor markup (resold within 2 years)', tone: 'warning' });
+  }
+
   if (listing.built != null && listing.built < 1978) {
     tags.push({ label: `Built ${listing.built}: test for lead`, tone: 'warning' });
   }
 
   if (isHighFloodZone(listing.flood)) {
     const upper = (listing.flood ?? '').trim().toUpperCase();
+    const costNote =
+      listing.flood_ins_mo != null && listing.flood_ins_mo > 0
+        ? ` (~$${Math.round(listing.flood_ins_mo)}/mo)`
+        : '';
     tags.push({
-      label: upper.startsWith('V') ? 'Coastal flood zone' : 'Flood insurance required',
+      label: upper.startsWith('V')
+        ? `Coastal flood zone${costNote}`
+        : `Flood insurance required${costNote}`,
       tone: 'warning',
     });
   }
@@ -288,8 +460,17 @@ export function buildDetailTags(listing: GradeListing): DetailTag[] {
     tags.push({ label: 'Tsunami evacuation area', tone: 'warning' });
   }
 
-  if (listing.well_ft != null && listing.well_ft <= 300) {
-    tags.push({ label: `Oil well ${Math.round(listing.well_ft)} ft away`, tone: 'warning' });
+  const oilWellDist = listing.active_well_ft ?? listing.well_ft;
+  if (oilWellDist != null && oilWellDist <= 300) {
+    tags.push({ label: `Oil well ${Math.round(oilWellDist)} ft away`, tone: 'warning' });
+  }
+
+  if (listing.rail_ft != null && listing.rail_ft <= 300) {
+    tags.push({ label: `Train tracks ${Math.round(listing.rail_ft)} ft away`, tone: 'warning' });
+  }
+
+  if (listing.hv_power_ft != null && listing.hv_power_ft <= 300) {
+    tags.push({ label: `Power towers ${Math.round(listing.hv_power_ft)} ft away`, tone: 'warning' });
   }
 
   if (listing.busy_ft != null && listing.busy_ft <= 300) {

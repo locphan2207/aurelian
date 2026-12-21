@@ -134,6 +134,10 @@ function asString(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
+function asBoolean(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
 function asPriceHistory(value: unknown): PriceHistoryItem[] {
   if (!Array.isArray(value)) return [];
   return value
@@ -210,6 +214,40 @@ function mapGradeDoc(docId: string, raw: Record<string, unknown>): GradeListing 
     price_history: asPriceHistory(raw.price_history),
     active: raw.active !== false,
     market_id: asString(raw.market_id) ?? 'oc-west',
+    raw_score: asNumber(raw.raw_score),
+    cap_reason: asString(raw.cap_reason),
+    miss_pct: asNumber(raw.miss_pct),
+    ceiling_estimate: asNumber(raw.ceiling_estimate),
+    flip_headroom_pct: asNumber(raw.flip_headroom_pct),
+    net_flip_headroom: asNumber(raw.net_flip_headroom),
+    offer_discount_pct: asNumber(raw.offer_discount_pct),
+    recent_flip: asBoolean(raw.recent_flip),
+    rail_ft: asNumber(raw.rail_ft),
+    hv_power_ft: asNumber(raw.hv_power_ft),
+    active_well_ft: asNumber(raw.active_well_ft),
+    corner_lot: asBoolean(raw.corner_lot),
+    cul_de_sac: asBoolean(raw.cul_de_sac),
+    detached_struct_sqft: asNumber(raw.detached_struct_sqft),
+    shared_building: asBoolean(raw.shared_building),
+    flood_ins_mo: asNumber(raw.flood_ins_mo),
+    rate_now: asNumber(raw.rate_now),
+    rate_low: asNumber(raw.rate_low),
+    comp_rate: asNumber(raw.comp_rate),
+    monthly_low_rate: asNumber(raw.monthly_low_rate),
+    monthly_offer: asNumber(raw.monthly_offer),
+    buydown_credit: asNumber(raw.buydown_credit),
+    buydown_rate: asNumber(raw.buydown_rate),
+    monthly_buydown: asNumber(raw.monthly_buydown),
+    buy_now_refi_win_mo: asNumber(raw.buy_now_refi_win_mo),
+    prop13_annual_save: asNumber(raw.prop13_annual_save),
+    bargain_leverage: asString(raw.bargain_leverage),
+    bargain_note: asString(raw.bargain_note),
+    rent_house: asNumber(raw.rent_house),
+    rent_adu: asNumber(raw.rent_adu),
+    adu_build_cost: asNumber(raw.adu_build_cost),
+    net_monthly_with_adu: asNumber(raw.net_monthly_with_adu),
+    breakeven_rate: asNumber(raw.breakeven_rate),
+    zip_rent_growth_pct: asNumber(raw.zip_rent_growth_pct),
   };
 }
 

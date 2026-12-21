@@ -535,7 +535,7 @@
 
   .all-homes-phone-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
   }
@@ -546,10 +546,34 @@
     letter-spacing: var(--tracking-display);
   }
 
+  .all-homes-phone-head-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .all-homes-phone-head span {
     font-size: var(--text-label);
     color: var(--text-soft);
     white-space: nowrap;
+  }
+
+  .all-homes-phone-guide-btn {
+    width: var(--tap);
+    height: var(--tap);
+    border-radius: var(--radius-pill);
+    background-color: var(--raised-2);
+    border: 1px solid var(--line);
+    color: var(--text-soft);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+
+  .all-homes-phone-guide-btn:hover {
+    background-color: var(--raised-4);
+    color: var(--text);
   }
 
   .all-homes-toolbar {

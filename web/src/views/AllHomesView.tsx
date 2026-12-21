@@ -64,6 +64,7 @@ export function AllHomesView() {
     mapViewIds,
     setMapViewIds,
     openCheckAddress,
+    openHowScoring,
     activeAddressCheck,
   } = useAppState();
 
@@ -226,6 +227,30 @@ export function AllHomesView() {
       });
     }
 
+    if (filters.strongBargainOnly) {
+      tokens.push({
+        id: 'strong-bargain-only',
+        label: 'Strong room to bargain',
+        onRemove: () => setFilters((prev) => ({ ...prev, strongBargainOnly: false })),
+      });
+    }
+
+    if (filters.hideRecentFlips) {
+      tokens.push({
+        id: 'hide-recent-flips',
+        label: 'No quick markups',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideRecentFlips: false })),
+      });
+    }
+
+    if (filters.hideNuisances) {
+      tokens.push({
+        id: 'hide-nuisances',
+        label: 'No trains, towers, or wells',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideNuisances: false })),
+      });
+    }
+
     if (filters.searchQuery.trim()) {
       tokens.push({
         id: 'search',
@@ -286,7 +311,17 @@ export function AllHomesView() {
       <div className="all-homes-left">
         <div className="all-homes-phone-head">
           <h1>All homes</h1>
-          <span>{phoneCountText}</span>
+          <div className="all-homes-phone-head-meta">
+            <span>{phoneCountText}</span>
+            <button
+              type="button"
+              className="all-homes-phone-guide-btn"
+              onClick={openHowScoring}
+              aria-label="How scores work"
+            >
+              <InfoIcon size={18} />
+            </button>
+          </div>
         </div>
 
         <div className="all-homes-toolbar">

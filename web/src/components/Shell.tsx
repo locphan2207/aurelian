@@ -6,6 +6,7 @@ import {
   CheckIcon,
   HeartIcon,
   HomeIcon,
+  InfoIcon,
   LayersIcon,
   LoaderIcon,
   LogOutIcon,
@@ -15,6 +16,7 @@ import {
 } from '@/components/Icons';
 import { SignInModal } from '@/components/SignInModal';
 import { CheckAddressModal } from '@/components/CheckAddressModal';
+import { HowGradingWorksModal } from '@/components/HowGradingWorksModal';
 import './Shell.css';
 
 interface ShellProps {
@@ -37,6 +39,7 @@ export function Shell({ children }: ShellProps) {
     firebaseConfigured,
     openSignInPrompt,
     openCheckAddress,
+    openHowScoring,
     activeAddressCheck,
     signOutUser,
   } = useAppState();
@@ -88,6 +91,15 @@ export function Shell({ children }: ShellProps) {
         </nav>
 
         <div className="shell-actions">
+          <button
+            type="button"
+            className="shell-guide-btn"
+            onClick={openHowScoring}
+          >
+            <InfoIcon size={15} />
+            <span>How scores work</span>
+          </button>
+
           {firebaseConfigured && (
             <button
               type="button"
@@ -216,6 +228,7 @@ export function Shell({ children }: ShellProps) {
 
       <SignInModal />
       <CheckAddressModal />
+      <HowGradingWorksModal />
     </div>
   );
 }
