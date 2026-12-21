@@ -24,7 +24,9 @@ For each listing (or each past sale during backtesting, using only earlier sales
 
 ## 2. Seven checks (0–100 each, weights sum to 100%)
 Missing checks are left out and the remaining checks are re-weighted proportionally.
-- **Price deal (30%):** Positive log-discounts are shrunk toward a `-1%` prior against excess estimation variance (`B = 0.11^2 / (0.11^2 + max(0, sigma^2 - 0.072^2))`) so noisy estimates cannot earn fake "Excellent" scores, then mapped through a smooth logistic curve anchored at `60` at fair value. Asking `> 20%` under nearby sales triggers a `too_cheap` warning and smoothly tapers the price score down toward `55` (check for hidden repairs or title issues).
+- **Price deal (30%):** Positive log-discounts are shrunk toward a `-1%` prior against excess estimation variance (`B = 0.11^2 / (0.11^2 + max(0, sigma^2 - 0.072^2))`) so noisy estimates cannot earn fake "Excellent" scores, then mapped through a smooth logistic curve anchored at `60` at fair value. Very low asking prices trigger a two-level, dollar-aware warning (requiring both a percentage discount and a minimum dollar gap so smaller or lower-priced homes are not unfairly flagged):
+  - *Level 1 (`price_flag = 'low'`, `too_cheap = False`):* asking `>= 22%` **and** `>= $260K` under similar nearby sales (below Level 2). Keeps the normal price score without tapering and adds a calm heads-up to ask if it is a bidding-war teaser, needs remodel work, or has a catch.
+  - *Level 2 (`price_flag = 'too_cheap'`, `too_cheap = True`):* asking `>= 30%` **and** `>= $400K` under similar nearby sales. Smoothly tapers the price score down toward `55` (`55 + (s - 55) * exp(-((pct_under - 30) / 10)^2)`) and warns of an extreme discount to check for major damage, leased land, unpermitted work, or title/tenant issues.
 - **Yard & rental space (18%):**
   - Townhouses and shared HOA mega-lots score `15`.
   - Multi-unit buildings masquerading as detached houses (`footprint >= 4,500 sq ft`, `> 1.35× lot`, and `> 2.1× sqft`) are flagged `shared_building = True` and score `15`.
