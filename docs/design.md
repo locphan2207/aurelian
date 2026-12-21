@@ -39,8 +39,8 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the fourth t
   - Buttons: **Open on Redfin** (violet) and Compare (outline).
 - **New for you:**
   - "Up next" queue on the left, the card stack in the centre.
-  - Card header (34% height): Google Street View front-of-house photo on the active top card (proxied server-side via `/api/streetview`, transient only) with a dark bottom scrim and crisp grade-coloured score chip + grade word; falls back seamlessly to the grade-tinted road mini-map when imagery is unavailable (with a non-blocking alert pill when street photos are temporarily down).
-  - Card body: address, facts line with year built, asking price + % vs estimate, a 2×2 key-numbers grid (Worth about, Offer about, Est. payment, Open yard), a compact 7-check score summary (Price, Yard, Schools, Age, Hazards, Street, Resale), up to 3 tags, and the verdict or low-price warning box.
+  - Card header (46% height on desktop): bright, un-dimmed Google Street View front-of-house photo on the active top card (proxied server-side via `/api/streetview` at `640x420`, transient only) with no dark gradient scrim, a self-contained bottom-left corner score pill (grade-coloured score + grade word), and a bottom-right expand button (or tap anywhere on the photo) that opens a full-size lightbox reusing the same loaded image; falls back seamlessly to the grade-tinted road mini-map when imagery is unavailable (with a non-blocking alert pill when street photos are temporarily down).
+  - Card body: address, facts line with year built, asking price + % vs estimate, a 2×2 key-numbers grid (Worth about, Offer about, Est. payment, Open yard), up to 3 tags, and the verdict or low-price warning box (the duplicate 7-check pills stay hidden on desktop since the full 7-check breakdown sits right beside the card).
   - Skip (x) / details (i) / save (heart) buttons, all line icons from one set, under the stack, followed by a direct **Open on Zillow** (or **Open on Redfin**) pill button alongside the keyboard hint (← skip · → save · ↑ details).
   - Right column: "Your shortlist" with "Compare these 3", and under it **"How it got <score> out of 100"**, the seven checks with their weights and a plain reason each.
 - **Map:**
@@ -53,7 +53,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the fourth t
 **Phone (mocked at 390 × 844)**
 - Bottom tab bar: New, All, Map, Saved.
 - **All homes:** rows show chip · address with "Grade · beds" under it · short price and vs-estimate chip · heart.
-- **New for you:** one card at a time showing the Street View photo (or street mini-map fallback), facts with year built, 4 key numbers, compact 7-check summary, skip / info / save buttons, and a 1-tap **Open on Zillow** / **Open on Redfin** button above the tab bar.
+- **New for you:** one card at a time showing the bright 200 px (~16:9) tap-to-expand Street View photo with corner score pill (or street mini-map fallback), facts with year built, compact 4 key numbers, compact 7-check summary, tags/verdict, skip / info / save buttons, and a 1-tap **Open on Zillow** / **Open on Redfin** button above the tab bar.
 - **Map:** a search bar, filter tokens and a layer toggle on top; home cards slide along the bottom.
 
 ## Colours

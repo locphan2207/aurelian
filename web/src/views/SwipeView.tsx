@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useAppState } from '@/context/AppStateContext';
 import type { GradeListing } from '@/types/listing';
 import {
@@ -17,6 +18,7 @@ import {
 import {
   AlertTriangleIcon,
   CloseIcon,
+  ExpandIcon,
   ExternalLinkIcon,
   HeartIcon,
   InfoIcon,
@@ -43,7 +45,10 @@ import {
   SHORT_CHECK_LABELS,
   shortlistScoreColorVar,
 } from '@/components/swipe/listingHelpers';
-import { useStreetViewImage } from '@/components/swipe/useStreetViewImage';
+import {
+  useStreetViewImage,
+  type StreetViewState,
+} from '@/components/swipe/useStreetViewImage';
 import { SwipeDetailSheet } from '@/components/swipe/SwipeDetailSheet';
 import { ScoreChecksSection } from '@/components/ScoreChecksSection';
 import './SwipeView.css';
@@ -51,6 +56,7 @@ import './SwipeView.css';
 const SWIPE_EXIT_MS = 240;
 const FLICK_VELOCITY_PX_PER_MS = 0.42;
 const FLICK_MIN_DISTANCE_PX = 32;
+const PHOTO_TAP_MAX_DIST_PX = 8;
 
 type SwipeDirection = 'save' | 'skip';
 
@@ -62,6 +68,8 @@ interface DragSession {
   lastTime: number;
   velocityX: number;
   cardWidth: number;
+  startedInPhoto: boolean;
+  maxDistSq: number;
 }
 
 interface CardMiniMapProps {
@@ -169,15 +177,103 @@ function CardMiniMap({ listing, projection, roadsData, graticule }: CardMiniMapP
   );
 }
 
+interface SwipePhotoLightboxProps {
+  listing: GradeListing;
+  photoUrl: string;
+  onClose: () => void;
+}
+
+function SwipePhotoLightbox({ listing, photoUrl, onClose }: SwipePhotoLightboxProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus();
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  const gKey = gradeKey(listing.score);
+
+  return createPortal(
+    <div
+      className="swipe-lightbox-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="swipe-lightbox-title"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        className="swipe-lightbox"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="swipe-lightbox-media">
+          <img
+            className="swipe-lightbox-img"
+            src={photoUrl}
+            alt={`Street view of ${listing.address}`}
+            draggable={false}
+          />
+          <button
+            type="button"
+            className="swipe-lightbox-close"
+            onClick={onClose}
+            aria-label="Close photo"
+          >
+            <CloseIcon size={20} />
+          </button>
+        </div>
+
+        <div className="swipe-lightbox-caption">
+          <div className="swipe-lightbox-meta">
+            <span className={`swipe-lightbox-score grade-fill-${gKey}`}>
+              {listing.score != null
+                ? `${listing.score} · ${gradeWord(listing.score)}`
+                : 'Unscored'}
+            </span>
+            <div className="swipe-lightbox-text">
+              <h2 id="swipe-lightbox-title" className="fit">
+                {listing.address}
+              </h2>
+              <p className="fit">
+                {listing.city} · {fmtFullPrice(listing.asking)}
+              </p>
+            </div>
+          </div>
+
+          {listing.url && (
+            <a
+              className="swipe-lightbox-source"
+              href={listing.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>{listingSourceLabel(listing.url)}</span>
+              <ExternalLinkIcon size={15} />
+            </a>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 interface SwipeCardProps {
   listing: GradeListing;
   layer: 'top' | 'b1' | 'b2';
   projection: MapProjection;
   roadsData: RoadsVectorData | null;
   graticule: GraticuleLines;
+  streetView?: StreetViewState;
   dragX?: number;
   isDragging?: boolean;
   exitDirection?: SwipeDirection | null;
+  onOpenPhoto?: () => void;
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
   onPointerMove?: (e: PointerEvent<HTMLElement>) => void;
   onPointerUp?: (e: PointerEvent<HTMLElement>) => void;
@@ -190,21 +286,22 @@ function SwipeCard({
   projection,
   roadsData,
   graticule,
+  streetView,
   dragX = 0,
   isDragging = false,
   exitDirection = null,
+  onOpenPhoto,
   onPointerDown,
   onPointerMove,
   onPointerUp,
   onPointerCancel,
 }: SwipeCardProps) {
   const isTop = layer === 'top';
-  const streetView = useStreetViewImage(listing, isTop);
   const [photoReady, setPhotoReady] = useState(false);
 
   useEffect(() => {
     setPhotoReady(false);
-  }, [streetView.objectUrl]);
+  }, [streetView?.objectUrl]);
 
   const gKey = gradeKey(listing.score);
   const vs = vsEstimatePct(listing.asking, listing.estimate);
@@ -213,7 +310,7 @@ function SwipeCard({
   const checks = useMemo(() => getPlainChecks(listing), [listing]);
   const openYardText = formatCardOpenYard(listing);
   const newFlag = isNewToday(listing);
-  const hasPhoto = isTop && Boolean(streetView.objectUrl) && photoReady;
+  const hasPhoto = isTop && Boolean(streetView?.objectUrl) && photoReady;
 
   const badgeLabel = newFlag
     ? 'New today'
@@ -262,7 +359,7 @@ function SwipeCard({
           graticule={graticule}
         />
 
-        {isTop && streetView.objectUrl && (
+        {isTop && streetView?.objectUrl && (
           <img
             className={`swipe-card-photo${photoReady ? ' is-ready' : ''}`}
             src={streetView.objectUrl}
@@ -272,15 +369,13 @@ function SwipeCard({
           />
         )}
 
-        {hasPhoto && <div className="swipe-card-photo-scrim" aria-hidden="true" />}
-
         <div className="swipe-card-art-top">
           <div className="swipe-card-art-left">
             {dragIntent ? (
               <span className={`swipe-drag-stamp is-${dragIntent}`}>
                 {dragIntent === 'save' ? 'Save' : 'Skip'}
               </span>
-            ) : isTop && streetView.status === 'error' && streetView.errorMessage ? (
+            ) : isTop && streetView?.status === 'error' && streetView.errorMessage ? (
               <div className="swipe-photo-alert" role="alert">
                 <InfoIcon size={13} />
                 <span>{streetView.errorMessage}</span>
@@ -291,15 +386,15 @@ function SwipeCard({
           {badgeLabel && <span className="swipe-card-badge">{badgeLabel}</span>}
         </div>
 
-        <div className="swipe-card-score">
+        <div className={`swipe-card-score${hasPhoto ? ' is-photo-pill' : ''}`}>
           {listing.score != null ? (
             hasPhoto ? (
-              <>
-                <span className={`swipe-card-score-chip grade-fill-${gKey}`}>
+              <div className="swipe-score-pill">
+                <span className={`swipe-score-pill-num grade-fill-${gKey}`}>
                   {listing.score}
                 </span>
-                <span className="swipe-card-grade-word">{gradeWord(listing.score)}</span>
-              </>
+                <span className="swipe-score-pill-word">{gradeWord(listing.score)}</span>
+              </div>
             ) : (
               <>
                 <strong>{listing.score}</strong>
@@ -313,6 +408,19 @@ function SwipeCard({
             </div>
           )}
         </div>
+
+        {hasPhoto && onOpenPhoto && (
+          <button
+            type="button"
+            className="swipe-photo-expand-btn"
+            aria-label={`View larger photo of ${listing.address}`}
+            title="View larger photo"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onOpenPhoto}
+          >
+            <ExpandIcon size={17} />
+          </button>
+        )}
       </div>
 
       <div className="swipe-card-body">
@@ -443,6 +551,7 @@ export function SwipeView() {
 
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [photoLightboxOpen, setPhotoLightboxOpen] = useState(false);
   const [showSkippedPanel, setShowSkippedPanel] = useState(false);
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -502,6 +611,8 @@ export function SwipeView() {
   const peek2 = orderedDeck[2] ?? null;
   const upNext = orderedDeck.slice(0, 7);
 
+  const topStreetView = useStreetViewImage(current, Boolean(current));
+
   const savedListings = useMemo(() => {
     const byId = new Map(listings.map((item) => [item.id, item]));
     return [...savedIds]
@@ -524,6 +635,11 @@ export function SwipeView() {
       setDetailsOpen(false);
     }
   }, [current, detailsOpen]);
+
+  // Close photo lightbox when the top listing or its loaded photo changes.
+  useEffect(() => {
+    setPhotoLightboxOpen(false);
+  }, [current?.id, topStreetView.objectUrl]);
 
   const flushPendingExit = useCallback(() => {
     if (exitTimerRef.current != null) {
@@ -551,6 +667,7 @@ export function SwipeView() {
       const nextId = orderedDeck[1]?.id ?? null;
       dragSessionRef.current = null;
       setDetailsOpen(false);
+      setPhotoLightboxOpen(false);
       setIsDragging(false);
       pendingExitRef.current = { id: targetId, direction, nextId };
       setExitState({ id: targetId, direction });
@@ -574,6 +691,11 @@ export function SwipeView() {
     setDetailsOpen((prev) => !prev);
   }, [current]);
 
+  const handleOpenPhotoLightbox = useCallback(() => {
+    if (!current || !topStreetView.objectUrl || pendingExitRef.current) return;
+    setPhotoLightboxOpen(true);
+  }, [current, topStreetView.objectUrl]);
+
   const handleCompareShortlist = useCallback(() => {
     const targetIds = savedListings.slice(0, 3).map((item) => item.id);
     if (targetIds.length < 2) return;
@@ -590,7 +712,7 @@ export function SwipeView() {
     setShowCompare(true);
   }, [compareIds, savedListings, setShowCompare, toggleCompare]);
 
-  // Keyboard shortcuts: ← skip, → save, ↑ details, ↓/Escape closes details.
+  // Keyboard shortcuts: ← skip, → save, ↑ details, ↓/Escape closes details or photo lightbox.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (showCompare || signInPromptOpen || checkAddressOpen || howScoringOpen) return;
@@ -607,11 +729,24 @@ export function SwipeView() {
         return;
       }
 
-      if (event.key === 'Escape' || (event.key === 'ArrowDown' && detailsOpen)) {
+      if (event.key === 'Escape') {
+        if (photoLightboxOpen) {
+          event.preventDefault();
+          setPhotoLightboxOpen(false);
+          return;
+        }
         if (detailsOpen) {
           event.preventDefault();
           setDetailsOpen(false);
         }
+        return;
+      }
+
+      if (photoLightboxOpen) return;
+
+      if (event.key === 'ArrowDown' && detailsOpen) {
+        event.preventDefault();
+        setDetailsOpen(false);
         return;
       }
 
@@ -641,6 +776,7 @@ export function SwipeView() {
     handleSaveCurrent,
     handleSkipCurrent,
     howScoringOpen,
+    photoLightboxOpen,
     showCompare,
     signInPromptOpen,
   ]);
@@ -648,6 +784,8 @@ export function SwipeView() {
   const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
     if (pendingExitRef.current) return;
     if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const targetEl = event.target as HTMLElement | null;
+    const startedInPhoto = Boolean(targetEl?.closest('.swipe-card-art.has-photo'));
     const rect = event.currentTarget.getBoundingClientRect();
     dragSessionRef.current = {
       pointerId: event.pointerId,
@@ -657,6 +795,8 @@ export function SwipeView() {
       lastTime: performance.now(),
       velocityX: 0,
       cardWidth: rect.width > 0 ? rect.width : 360,
+      startedInPhoto,
+      maxDistSq: 0,
     };
     setIsDragging(true);
     try {
@@ -677,7 +817,13 @@ export function SwipeView() {
       session.lastX = event.clientX;
       session.lastTime = now;
     }
-    setDragX(event.clientX - session.startX);
+    const dx = event.clientX - session.startX;
+    const dy = event.clientY - session.startY;
+    const distSq = dx * dx + dy * dy;
+    if (distSq > session.maxDistSq) {
+      session.maxDistSq = distSq;
+    }
+    setDragX(dx);
   };
 
   const finishDrag = (event: PointerEvent<HTMLElement>) => {
@@ -696,7 +842,11 @@ export function SwipeView() {
     // pointercancel can report clientX = 0 on mobile browsers; use last tracked X in that case.
     const endX =
       event.type === 'pointercancel' && event.clientX === 0 ? session.lastX : event.clientX;
+    const endY =
+      event.type === 'pointercancel' && event.clientY === 0 ? session.startY : event.clientY;
     const finalDx = endX - session.startX;
+    const finalDy = endY - session.startY;
+    const finalDistSq = Math.max(session.maxDistSq, finalDx * finalDx + finalDy * finalDy);
     const distThreshold = Math.min(105, Math.max(58, session.cardWidth * 0.22));
     const shouldSave =
       finalDx >= distThreshold ||
@@ -713,6 +863,13 @@ export function SwipeView() {
       triggerSwipeExit('skip');
     } else {
       setDragX(0);
+      if (
+        event.type === 'pointerup' &&
+        session.startedInPhoto &&
+        finalDistSq < PHOTO_TAP_MAX_DIST_PX * PHOTO_TAP_MAX_DIST_PX
+      ) {
+        handleOpenPhotoLightbox();
+      }
     }
   };
 
@@ -944,9 +1101,11 @@ export function SwipeView() {
               projection={projection}
               roadsData={roadsData}
               graticule={graticule}
+              streetView={topStreetView}
               dragX={dragX}
               isDragging={isDragging}
               exitDirection={exitState?.id === current.id ? exitState.direction : null}
+              onOpenPhoto={handleOpenPhotoLightbox}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={finishDrag}
@@ -1154,6 +1313,14 @@ export function SwipeView() {
             setSelectedId(current.id);
             setActiveTab('map');
           }}
+        />
+      )}
+
+      {photoLightboxOpen && topStreetView.objectUrl && (
+        <SwipePhotoLightbox
+          listing={current}
+          photoUrl={topStreetView.objectUrl}
+          onClose={() => setPhotoLightboxOpen(false)}
         />
       )}
     </section>

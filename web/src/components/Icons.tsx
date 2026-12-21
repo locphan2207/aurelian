@@ -200,3 +200,12 @@ export function MapPinIcon({ size = 16, className, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function ExpandIcon({ size = 17, className, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size, className)} {...rest}>
+      <path d="M15 4h5v5M20 4l-6 6" />
+      <path d="M9 20H4v-5M4 20l6-6" />
+    </svg>
+  );
+}

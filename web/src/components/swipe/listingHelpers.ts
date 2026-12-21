@@ -191,6 +191,8 @@ export function buildStreetViewProxyUrl(listing: GradeListing): string | null {
     return null;
   }
 
+  params.set('size', '640x420');
+
   return `/api/streetview?${params.toString()}`;
 }
 

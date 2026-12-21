@@ -21,8 +21,11 @@ const IDLE_STATE: StreetViewState = {
  * top card only. Distinguishes 404 (no imagery -> silent fallback to street mini-map)
  * from 503/502/429/network errors (fallback + non-blocking alert).
  */
-export function useStreetViewImage(listing: GradeListing, enabled: boolean): StreetViewState {
-  const requestUrl = enabled ? buildStreetViewProxyUrl(listing) : null;
+export function useStreetViewImage(
+  listing: GradeListing | null,
+  enabled: boolean,
+): StreetViewState {
+  const requestUrl = enabled && listing ? buildStreetViewProxyUrl(listing) : null;
   const [state, setState] = useState<StreetViewState>(IDLE_STATE);
 
   useEffect(() => {
