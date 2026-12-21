@@ -3,21 +3,22 @@ import type { GradeListing } from '@/types/listing';
 import { useAppState } from '@/context/AppStateContext';
 import {
   fmtFullPrice,
-  fmtMonthly,
-  gradeColorVar,
   gradeKey,
   gradeWord,
   listingSourceLabel,
   parseComps,
   vsEstimatePct,
 } from '@/lib/format';
+import { computeRateInsights, formatMissPct } from '@/lib/rates';
 import {
   AlertTriangleIcon,
   CloseIcon,
   ExternalLinkIcon,
   HeartIcon,
 } from '@/components/Icons';
-import { buildCheckRows, buildDetailTags } from '@/components/allhomes/plainText';
+import { buildDetailTags, sanitizePlainReason } from '@/components/allhomes/plainText';
+import { RateBargainCard } from '@/components/RateBargainCard';
+import { ScoreChecksSection } from '@/components/ScoreChecksSection';
 import './DetailPanel.css';
 
 export interface DetailPanelProps {
@@ -28,10 +29,13 @@ export interface DetailPanelProps {
 export function DetailPanel({ listing, onClose }: DetailPanelProps) {
   const { savedIds, toggleSave, compareIds, toggleCompare, setShowCompare } = useAppState();
 
-  const checks = useMemo(() => (listing ? buildCheckRows(listing) : []), [listing]);
   const tags = useMemo(() => (listing ? buildDetailTags(listing) : []), [listing]);
   const comps = useMemo(
     () => (listing ? parseComps(listing.comps).slice(0, 3) : []),
+    [listing],
+  );
+  const rateInsights = useMemo(
+    () => (listing ? computeRateInsights(listing) : null),
     [listing],
   );
 
@@ -158,8 +162,9 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
             <div className="detail-unscored-box">
               <p className="detail-unscored-title">Not enough nearby sales to grade</p>
               <p className="detail-unscored-copy">
-                Fewer than 3 similar homes sold within 1 mile in the last 365 days, so we cannot
-                estimate a fair price or assign a score yet.
+                Fewer than 3 normal nearby home sales (skipping foreclosures and family hand-offs)
+                closed within 1 mile in the last 365 days, so we cannot estimate a fair price or
+                assign a score yet.
               </p>
             </div>
           ) : listing.too_cheap ? (
@@ -203,7 +208,7 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
                   </>
                 )
               ) : (
-                listing.reasons
+                sanitizePlainReason(listing.reasons)
               )}
             </p>
           )}
@@ -216,8 +221,10 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
             <div className="detail-price-tile">
               <span className="detail-price-label">Worth about</span>
               <strong className="detail-price-value">{fmtFullPrice(listing.estimate)}</strong>
-              {listing.estimate != null && (
-                <span className="detail-price-sub">Typical miss ±7%</span>
+              {listing.estimate != null && rateInsights && (
+                <span className="detail-price-sub">
+                  Usually within ±{formatMissPct(rateInsights.missPct)}
+                </span>
               )}
             </div>
             <div className="detail-price-tile">
@@ -229,48 +236,19 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
               >
                 {fmtFullPrice(listing.offer)}
               </strong>
+              {listing.offer != null &&
+                rateInsights?.offerDiscountPct != null &&
+                rateInsights.offerDiscountPct > 0 && (
+                  <span className="detail-price-sub">
+                    {rateInsights.offerDiscountPct.toFixed(1)}% off asking
+                  </span>
+                )}
             </div>
           </div>
 
-          {listing.monthly != null && (
-            <p className="detail-monthly">
-              About <strong>{fmtMonthly(listing.monthly)}</strong> to own: 20% down, 6% loan over
-              30 years, tax and insurance
-              {listing.hoa != null && listing.hoa > 0
-                ? `, and $${Math.round(listing.hoa).toLocaleString('en-US')}/mo HOA`
-                : ''}
-              .
-            </p>
-          )}
+          <RateBargainCard listing={listing} />
 
-          <section className="detail-checks" aria-label={isUnscored ? 'Available checks' : `Why ${listing.score}?`}>
-            <ul className="detail-checks-grid">
-              {checks.map((check) => {
-                const fillWidth = check.score != null ? Math.max(0, Math.min(100, check.score)) : 0;
-                return (
-                  <li
-                    key={check.key}
-                    className="detail-check-cell"
-                    title={`${check.label} (${check.weight}): ${check.reason}`}
-                  >
-                    <span className="detail-check-name">{check.label}</span>
-                    <span className="detail-check-track" aria-hidden="true">
-                      <span
-                        className="detail-check-fill"
-                        style={{
-                          width: `${fillWidth}%`,
-                          backgroundColor: gradeColorVar(check.score),
-                        }}
-                      />
-                    </span>
-                    <strong className="detail-check-score">
-                      {check.score != null ? check.score : '—'}
-                    </strong>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          <ScoreChecksSection listing={listing} />
 
           {tags.length > 0 && (
             <div className="detail-tags" aria-label="Home highlights and flags">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAppState } from '@/context/AppStateContext';
 import type { GradeListing } from '@/types/listing';
 import {
@@ -12,6 +12,8 @@ import {
   listingSourceLabel,
   vsEstimatePct,
 } from '@/lib/format';
+import { computeRateInsights, type RateInsights, type RateMode } from '@/lib/rates';
+import { CHECK_META } from '@/components/allhomes/plainText';
 import {
   AlertTriangleIcon,
   CloseIcon,
@@ -30,7 +32,11 @@ interface BestIndexes {
   vsUnder: number | null;
 }
 
-function computeBestIndexes(items: GradeListing[]): BestIndexes {
+function computeBestIndexes(
+  items: GradeListing[],
+  insightsByItem: RateInsights[],
+  rateMode: RateMode,
+): BestIndexes {
   if (items.length < 2) {
     return { score: null, asking: null, monthly: null, freeYard: null, vsUnder: null };
   }
@@ -79,10 +85,14 @@ function computeBestIndexes(items: GradeListing[]): BestIndexes {
     return vs ? vs.signedPct : null;
   });
 
+  const monthlyVals = insightsByItem.map((ins) =>
+    rateMode === 'now' ? ins.monthlyNow : ins.monthlyLowRate,
+  );
+
   return {
     score: bestMax(items.map((i) => i.score)),
     asking: bestMin(items.map((i) => i.asking)),
-    monthly: bestMin(items.map((i) => i.monthly)),
+    monthly: bestMin(monthlyVals),
     freeYard: bestMax(items.map((i) => computeFreeYard(i))),
     vsUnder: bestMax(vsSigned),
   };
@@ -100,6 +110,8 @@ export function CompareModal() {
     setSelectedId,
     setActiveTab,
   } = useAppState();
+
+  const [rateMode, setRateMode] = useState<RateMode>('now');
 
   useEffect(() => {
     if (!showCompare) return;
@@ -156,7 +168,15 @@ export function CompareModal() {
     [activeIds, byId],
   );
 
-  const best = useMemo(() => computeBestIndexes(items), [items]);
+  const insightsByItem = useMemo(
+    () => items.map((item) => computeRateInsights(item)),
+    [items],
+  );
+
+  const best = useMemo(
+    () => computeBestIndexes(items, insightsByItem, rateMode),
+    [items, insightsByItem, rateMode],
+  );
   const checksByItem = useMemo(() => items.map((item) => getPlainChecks(item)), [items]);
 
   const handleRemoveColumn = (idToRemove: string) => {
@@ -200,15 +220,6 @@ export function CompareModal() {
 
   if (!showCompare) return null;
 
-  const checkMeta = [
-    { idx: 0, label: 'Price', weight: '30%' },
-    { idx: 1, label: 'Lot', weight: '20%' },
-    { idx: 2, label: 'Age', weight: '15%' },
-    { idx: 3, label: 'Hazards', weight: '10%' },
-    { idx: 4, label: 'Road', weight: '10%' },
-    { idx: 5, label: 'Resale', weight: '10%' },
-  ];
-
   return (
     <div
       className="compare-backdrop"
@@ -228,6 +239,24 @@ export function CompareModal() {
             </p>
           </div>
           <div className="compare-head-actions">
+            <div className="compare-rate-toggle" role="group" aria-label="Loan rate scenario">
+              <button
+                type="button"
+                className={`compare-rate-btn${rateMode === 'now' ? ' is-active' : ''}`}
+                aria-pressed={rateMode === 'now'}
+                onClick={() => setRateMode('now')}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                className={`compare-rate-btn${rateMode === 'low' ? ' is-active' : ''}`}
+                aria-pressed={rateMode === 'low'}
+                onClick={() => setRateMode('low')}
+              >
+                Low rate 5.5%
+              </button>
+            </div>
             {compareIds.length > 0 && (
               <button type="button" className="compare-clear" onClick={clearCompare}>
                 Clear selection
@@ -348,7 +377,7 @@ export function CompareModal() {
                         <span className="compare-sub-text">
                           {item.estimate != null
                             ? `${item.comps_used} nearby sales`
-                            : 'Fewer than 3 comps'}
+                            : 'Fewer than 3 nearby sales'}
                         </span>
                       </div>
                     </td>
@@ -384,30 +413,66 @@ export function CompareModal() {
 
                 <tr>
                   <th scope="row" className="compare-row-label">
-                    Offer about
+                    Offer / Walk-away max
                   </th>
-                  {items.map((item) => (
-                    <td key={item.id}>
-                      <strong className="compare-offer-num">{fmtFullPrice(item.offer)}</strong>
-                    </td>
-                  ))}
+                  {items.map((item, idx) => {
+                    const ins = insightsByItem[idx];
+                    return (
+                      <td key={item.id}>
+                        <div className="compare-stack-cell">
+                          <strong className="compare-offer-num">{fmtFullPrice(item.offer)}</strong>
+                          {ins.walkAway != null && (
+                            <span className="compare-sub-text">
+                              Walk away: {fmtFullPrice(ins.walkAway)}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    );
+                  })}
                 </tr>
 
                 <tr>
                   <th scope="row" className="compare-row-label">
                     Monthly cost
+                    <em className="compare-weight">
+                      {rateMode === 'now' ? 'Today rate' : '5.5% rate'}
+                    </em>
                   </th>
-                  {items.map((item, idx) => (
-                    <td key={item.id} className={best.monthly === idx ? 'is-best' : undefined}>
-                      <div className="compare-metric-cell">
-                        <strong>{fmtMonthly(item.monthly)}</strong>
-                        {best.monthly === idx && <span className="compare-best-pill">Lowest</span>}
-                      </div>
-                      {item.hoa ? (
-                        <span className="compare-sub-text">Includes ${item.hoa}/mo HOA</span>
-                      ) : null}
-                    </td>
-                  ))}
+                  {items.map((item, idx) => {
+                    const ins = insightsByItem[idx];
+                    const monthly = rateMode === 'now' ? ins.monthlyNow : ins.monthlyLowRate;
+                    return (
+                      <td key={item.id} className={best.monthly === idx ? 'is-best' : undefined}>
+                        <div className="compare-metric-cell">
+                          <strong>{fmtMonthly(monthly)}</strong>
+                          {best.monthly === idx && <span className="compare-best-pill">Lowest</span>}
+                        </div>
+                        {item.hoa ? (
+                          <span className="compare-sub-text">Includes ${item.hoa}/mo HOA</span>
+                        ) : null}
+                      </td>
+                    );
+                  })}
+                </tr>
+
+                <tr>
+                  <th scope="row" className="compare-row-label">
+                    Room to bargain
+                  </th>
+                  {items.map((item, idx) => {
+                    const ins = insightsByItem[idx];
+                    return (
+                      <td key={item.id}>
+                        <div className="compare-stack-cell">
+                          <span className={`compare-bargain-pill is-${ins.bargainLevel}`}>
+                            {ins.bargainLabel}
+                          </span>
+                          <span className="compare-sub-text">{ins.bargainNote}</span>
+                        </div>
+                      </td>
+                    );
+                  })}
                 </tr>
 
                 <tr>
@@ -432,10 +497,11 @@ export function CompareModal() {
 
                 <tr>
                   <th scope="row" className="compare-row-label">
-                    Free yard
+                    Open yard &amp; est. rent
                   </th>
                   {items.map((item, idx) => {
                     const freeYard = computeFreeYard(item);
+                    const ins = insightsByItem[idx];
                     return (
                       <td key={item.id} className={best.freeYard === idx ? 'is-best' : undefined}>
                         <div className="compare-metric-cell">
@@ -449,22 +515,33 @@ export function CompareModal() {
                           )}
                         </div>
                         {freeYard != null && freeYard >= 2500 && (
-                          <span className="compare-sub-text">Room for a backyard ADU</span>
+                          <span className="compare-sub-text">Room for a backyard unit (ADU)</span>
+                        )}
+                        {(ins.rentHouse != null || ins.rentAdu != null) && (
+                          <span className="compare-sub-text">
+                            Est. rent:{' '}
+                            {ins.rentHouse != null ? fmtMonthly(ins.rentHouse) : ''}
+                            {ins.rentHouse != null && ins.rentAdu != null ? ' + ' : ''}
+                            {ins.rentAdu != null ? `${fmtMonthly(ins.rentAdu)} backyard unit` : ''}
+                          </span>
                         )}
                       </td>
                     );
                   })}
                 </tr>
 
-                {/* Six weighted checks */}
-                {checkMeta.map((meta) => (
-                  <tr key={meta.label}>
+                {/* Six weighted checks (canonical positive titles + score + gradeWord) */}
+                {CHECK_META.map((meta, metaIdx) => (
+                  <tr key={meta.key}>
                     <th scope="row" className="compare-row-label">
-                      <span>{meta.label}</span>
-                      <em className="compare-weight">{meta.weight}</em>
+                      <span>
+                        {meta.label} ({meta.weight})
+                      </span>
                     </th>
                     {items.map((item, colIdx) => {
-                      const check = checksByItem[colIdx][meta.idx];
+                      const check = checksByItem[colIdx][metaIdx];
+                      const gKey = gradeKey(check.score);
+                      const gWord = check.score != null ? gradeWord(check.score) : 'No data';
                       return (
                         <td key={item.id}>
                           <div className="compare-check-cell">
@@ -480,7 +557,9 @@ export function CompareModal() {
                                   }}
                                 />
                               </span>
-                              <strong>{check.score != null ? check.score : '—'}</strong>
+                              <span className={`compare-check-badge grade-fill-${gKey}`}>
+                                {check.score != null ? `${check.score} ${gWord}` : '— No data'}
+                              </span>
                             </div>
                             <span className="compare-sub-text">{check.reason}</span>
                           </div>

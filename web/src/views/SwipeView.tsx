@@ -4,7 +4,6 @@ import type { GradeListing } from '@/types/listing';
 import {
   fmtFullPrice,
   fmtShortPrice,
-  gradeColorVar,
   gradeKey,
   gradeWord,
   isNewToday,
@@ -32,11 +31,11 @@ import {
   buildSwipeDeck,
   formatCardFacts,
   getListingTags,
-  getPlainChecks,
   getVerdictText,
   shortlistScoreColorVar,
 } from '@/components/swipe/listingHelpers';
 import { SwipeDetailSheet } from '@/components/swipe/SwipeDetailSheet';
+import { ScoreChecksSection } from '@/components/ScoreChecksSection';
 import './SwipeView.css';
 
 const SWIPE_EXIT_MS = 240;
@@ -332,6 +331,8 @@ export function SwipeView() {
     setShowCompare,
     signInPromptOpen,
     checkAddressOpen,
+    howScoringOpen,
+    openHowScoring,
   } = useAppState();
 
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -411,11 +412,6 @@ export function SwipeView() {
       .filter((item): item is GradeListing => Boolean(item));
   }, [listings, skippedIds]);
 
-  const currentChecks = useMemo(
-    () => (current ? getPlainChecks(current) : []),
-    [current],
-  );
-
   // Close inline details sheet if the current listing disappears.
   useEffect(() => {
     if (!current && detailsOpen) {
@@ -491,7 +487,7 @@ export function SwipeView() {
   // Keyboard shortcuts: ← skip, → save, ↑ details, ↓/Escape closes details.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (showCompare || signInPromptOpen || checkAddressOpen) return;
+      if (showCompare || signInPromptOpen || checkAddressOpen || howScoringOpen) return;
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
 
       const target = event.target as HTMLElement | null;
@@ -538,6 +534,7 @@ export function SwipeView() {
     detailsOpen,
     handleSaveCurrent,
     handleSkipCurrent,
+    howScoringOpen,
     showCompare,
     signInPromptOpen,
   ]);
@@ -624,13 +621,27 @@ export function SwipeView() {
     }
   };
 
+  const renderPhoneHead = (countText: string) => (
+    <div className="swipe-phone-head">
+      <h1>New for you</h1>
+      <div className="swipe-phone-head-meta">
+        <span>{countText}</span>
+        <button
+          type="button"
+          className="swipe-phone-guide-btn"
+          onClick={openHowScoring}
+          aria-label="How scores work"
+        >
+          <InfoIcon size={18} />
+        </button>
+      </div>
+    </div>
+  );
+
   if (loading) {
     return (
       <section className="swipe-view" aria-label="New for you">
-        <div className="swipe-phone-head">
-          <h1>New for you</h1>
-          <span>Loading...</span>
-        </div>
+        {renderPhoneHead('Loading...')}
         <div className="swipe-state-card">
           <span className="swipe-state-icon" aria-hidden="true">
             <LayersIcon size={22} />
@@ -645,10 +656,7 @@ export function SwipeView() {
   if (error) {
     return (
       <section className="swipe-view" aria-label="New for you">
-        <div className="swipe-phone-head">
-          <h1>New for you</h1>
-          <span>Offline</span>
-        </div>
+        {renderPhoneHead('Offline')}
         <div className="swipe-state-card">
           <span className="swipe-state-icon is-warn" aria-hidden="true">
             <AlertTriangleIcon size={22} />
@@ -670,10 +678,7 @@ export function SwipeView() {
   if (!current) {
     return (
       <section className="swipe-view" aria-label="New for you">
-        <div className="swipe-phone-head">
-          <h1>New for you</h1>
-          <span>0 left</span>
-        </div>
+        {renderPhoneHead('0 left')}
 
         <div className="swipe-state-card">
           <span className="swipe-state-icon" aria-hidden="true">
@@ -763,10 +768,7 @@ export function SwipeView() {
 
   return (
     <section className="swipe-view" aria-label="New for you">
-      <div className="swipe-phone-head">
-        <h1>New for you</h1>
-        <span>{orderedDeck.length} left</span>
-      </div>
+      {renderPhoneHead(`${orderedDeck.length} left`)}
 
       <div className="swipe-layout">
         {/* Left column: Up next queue (desktop) */}
@@ -997,37 +999,7 @@ export function SwipeView() {
           </aside>
 
           <aside className="swipe-side-panel" aria-label="Score breakdown">
-            <h2>{current.score != null ? `Why ${current.score}?` : 'Why no score?'}</h2>
-            <p className="swipe-why-sub">
-              {current.score != null
-                ? 'Six checks, each out of 100. Price counts most.'
-                : 'Fewer than 3 similar recent sales within a mile.'}
-            </p>
-
-            <div className="swipe-why-list">
-              {currentChecks.map((check) => (
-                <div key={check.key} className="swipe-check-row">
-                  <span className="swipe-check-name">
-                    {check.label} <em>{check.weight}</em>
-                  </span>
-                  <span className="swipe-check-bar" aria-hidden="true">
-                    <span
-                      style={{
-                        width:
-                          check.score != null
-                            ? `${Math.max(0, Math.min(100, check.score))}%`
-                            : '0%',
-                        backgroundColor: gradeColorVar(check.score),
-                      }}
-                    />
-                  </span>
-                  <strong className="swipe-check-val">
-                    {check.score != null ? check.score : '—'}
-                  </strong>
-                  <p className="swipe-check-reason">{check.reason}</p>
-                </div>
-              ))}
-            </div>
+            <ScoreChecksSection listing={current} compact />
           </aside>
         </div>
       </div>

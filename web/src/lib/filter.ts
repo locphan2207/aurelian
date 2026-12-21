@@ -1,5 +1,6 @@
 import type { FilterState, GradeListing, SortOption } from '@/types/listing';
 import { computeFreeYard, gradeKey, vsEstimatePct } from '@/lib/format';
+import { normalizeBargainLevel } from '@/lib/rates';
 
 export function sortListingsDefault(listings: GradeListing[]): GradeListing[] {
   return [...listings].sort((a, b) => {
@@ -16,6 +17,25 @@ export function isHighFloodZone(flood: string | null | undefined): boolean {
   if (!flood) return false;
   const f = flood.trim().toUpperCase();
   return f.startsWith('A') || f.startsWith('V');
+}
+
+export function isRecentFlipListing(item: GradeListing): boolean {
+  if (item.recent_flip === true) return true;
+  const hay = `${item.flags ?? ''} ${item.why_bones ?? ''}`.toLowerCase();
+  return (
+    hay.includes('recent flip') ||
+    hay.includes('quick flip') ||
+    hay.includes('resold within 2 years') ||
+    hay.includes('quick investor markup')
+  );
+}
+
+export function hasNuisanceFlag(item: GradeListing): boolean {
+  if (item.rail_ft != null && item.rail_ft <= 300) return true;
+  if (item.hv_power_ft != null && item.hv_power_ft <= 300) return true;
+  if (item.active_well_ft != null && item.active_well_ft <= 300) return true;
+  if (item.well_ft != null && item.well_ft <= 300) return true;
+  return false;
 }
 
 export function filterAndSortListings(
@@ -74,6 +94,18 @@ export function filterAndSortListings(
     }
 
     if (filters.hideTooCheap && item.too_cheap) {
+      return false;
+    }
+
+    if (filters.strongBargainOnly && normalizeBargainLevel(item) !== 'strong') {
+      return false;
+    }
+
+    if (filters.hideRecentFlips && isRecentFlipListing(item)) {
+      return false;
+    }
+
+    if (filters.hideNuisances && hasNuisanceFlag(item)) {
       return false;
     }
 

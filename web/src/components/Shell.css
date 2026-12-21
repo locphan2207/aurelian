@@ -100,12 +100,13 @@
   min-width: 0;
 }
 
+.shell-guide-btn,
 .shell-check-btn {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--tap);
-  padding: 0 var(--space-6);
+  padding: 0 var(--space-5);
   border-radius: var(--radius-pill);
   background-color: var(--raised-2);
   border: 1px solid var(--line);
@@ -116,6 +117,7 @@
   transition: background-color 150ms ease, color 150ms ease;
 }
 
+.shell-guide-btn:hover,
 .shell-check-btn:hover {
   background-color: var(--raised-4);
   color: var(--text);

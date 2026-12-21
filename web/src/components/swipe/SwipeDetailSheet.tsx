@@ -1,17 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { GradeListing } from '@/types/listing';
 import {
   computeFreeYard,
   fmtFullPrice,
-  fmtMonthly,
-  gradeColorVar,
   gradeKey,
   gradeWord,
   listingSourceLabel,
   parseComps,
   vsEstimatePct,
 } from '@/lib/format';
+import { computeRateInsights, formatMissPct } from '@/lib/rates';
 import {
   AlertTriangleIcon,
   CloseIcon,
@@ -20,10 +19,11 @@ import {
   HeartIcon,
   MapIcon,
 } from '@/components/Icons';
+import { RateBargainCard } from '@/components/RateBargainCard';
+import { ScoreChecksSection } from '@/components/ScoreChecksSection';
 import {
   formatFullFacts,
   getListingTags,
-  getPlainChecks,
   getVerdictText,
 } from './listingHelpers';
 import './SwipeDetailSheet.css';
@@ -59,10 +59,10 @@ export function SwipeDetailSheet({
 
   const gKey = gradeKey(listing.score);
   const vs = vsEstimatePct(listing.asking, listing.estimate);
-  const checks = getPlainChecks(listing);
   const tags = getListingTags(listing);
   const comps = parseComps(listing.comps);
   const freeYard = computeFreeYard(listing);
+  const rateInsights = useMemo(() => computeRateInsights(listing), [listing]);
 
   return createPortal(
     <div
@@ -135,30 +135,37 @@ export function SwipeDetailSheet({
             <div className="swipe-sheet-price-tile">
               <span>Worth about</span>
               <strong>{fmtFullPrice(listing.estimate)}</strong>
+              {listing.estimate != null && (
+                <em className="swipe-sheet-price-sub">
+                  Usually within ±{formatMissPct(rateInsights.missPct)}
+                </em>
+              )}
             </div>
             <div className="swipe-sheet-price-tile">
               <span>Offer about</span>
               <strong className="is-offer">{fmtFullPrice(listing.offer)}</strong>
+              {listing.offer != null &&
+                rateInsights.offerDiscountPct != null &&
+                rateInsights.offerDiscountPct > 0 && (
+                  <em className="swipe-sheet-price-sub">
+                    {rateInsights.offerDiscountPct.toFixed(1)}% off asking
+                  </em>
+                )}
             </div>
           </div>
 
-          {listing.monthly != null && (
-            <p className="swipe-sheet-monthly">
-              About <strong>{fmtMonthly(listing.monthly)}</strong> to own: 20% down, 6% loan over
-              30 years, tax and insurance{listing.hoa ? `, plus $${listing.hoa}/mo HOA` : ''}.
-            </p>
-          )}
+          <RateBargainCard listing={listing} />
 
           <div className="swipe-sheet-yard">
             <div className="swipe-sheet-yard-top">
-              <span>Free yard</span>
+              <span>Open yard</span>
               <strong>
                 {freeYard != null ? `${Math.max(0, freeYard).toLocaleString('en-US')} sq ft` : 'Shared / none'}
               </strong>
             </div>
             <p>
-              Lot left after the house, in sq ft. 2,500+ leaves room for an ADU (a small second
-              home) or a big garden.
+              Open yard left after the house, in sq ft. 2,500+ leaves room for a backyard unit
+              (ADU — a small second home you can rent out) or a big garden.
             </p>
           </div>
 
@@ -172,33 +179,7 @@ export function SwipeDetailSheet({
             </div>
           )}
 
-          <div className="swipe-sheet-checks">
-            <h3>{listing.score != null ? `Why ${listing.score}?` : 'Score checks'}</h3>
-            <p className="swipe-sheet-checks-sub">
-              Six checks, each out of 100. Price counts most.
-            </p>
-            <div className="swipe-sheet-check-list">
-              {checks.map((check) => (
-                <div key={check.key} className="swipe-check-row">
-                  <span className="swipe-check-name">
-                    {check.label} <em>{check.weight}</em>
-                  </span>
-                  <span className="swipe-check-bar" aria-hidden="true">
-                    <span
-                      style={{
-                        width: check.score != null ? `${Math.max(0, Math.min(100, check.score))}%` : '0%',
-                        backgroundColor: gradeColorVar(check.score),
-                      }}
-                    />
-                  </span>
-                  <strong className="swipe-check-val">
-                    {check.score != null ? check.score : '—'}
-                  </strong>
-                  <p className="swipe-check-reason">{check.reason}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ScoreChecksSection listing={listing} />
 
           {comps.length > 0 && (
             <div className="swipe-sheet-comps">

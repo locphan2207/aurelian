@@ -6,14 +6,13 @@ import {
   isNewToday,
   vsEstimatePct,
 } from '@/lib/format';
+import {
+  buildCheckRows,
+  sanitizePlainReason,
+  type CheckRowData,
+} from '@/components/allhomes/plainText';
 
-export interface PlainCheckItem {
-  key: 'price' | 'lot' | 'bones' | 'hazards' | 'road' | 'resale';
-  label: string;
-  weight: string;
-  score: number | null;
-  reason: string;
-}
+export type PlainCheckItem = CheckRowData;
 
 export interface ListingTag {
   label: string;
@@ -26,120 +25,8 @@ function capitalize(text: string): string {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
-/**
- * Translate raw grader hazard notes into plain English with no data-source names
- * (e.g. "FEMA zone X" -> "Low flood risk: flood insurance not required").
- */
-export function sanitizeHazardReason(raw: string | null | undefined): string {
-  if (!raw || !raw.trim()) {
-    return 'Low flood risk: flood insurance not required';
-  }
-
-  const lower = raw.toLowerCase();
-  if (lower.includes('no flood, tsunami or oil-well flags')) {
-    return 'Low flood risk: flood insurance not required';
-  }
-  if (lower.includes('not on the hazard maps')) {
-    return 'No flood or hazard map data available';
-  }
-
-  const parts = raw
-    .split(';')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const pLower = part.toLowerCase();
-      if (pLower.includes('fema zone v')) {
-        return 'Coastal flood zone: flood insurance required';
-      }
-      if (pLower.includes('fema zone a')) {
-        return 'High flood risk: flood insurance required';
-      }
-      if (pLower.includes('fema zone x')) {
-        if (pLower.includes('500') || pLower.includes('moderate')) {
-          return 'Moderate flood risk: flood insurance not required';
-        }
-        return 'Low flood risk: flood insurance not required';
-      }
-      if (pLower.includes('fema')) {
-        return part.replace(/FEMA\s+zone\s+[A-Za-z0-9-]+/gi, 'Flood zone');
-      }
-      return part;
-    });
-
-  // Drop the universal 88% liquefaction boilerplate when other clear reasons exist,
-  // or keep it concise if it's the only note.
-  const withoutQuakeBoilerplate = parts.filter(
-    (p) => !p.toLowerCase().startsWith('soft-ground quake zone'),
-  );
-  const chosen =
-    withoutQuakeBoilerplate.length > 0
-      ? withoutQuakeBoilerplate
-      : ['Low flood risk: flood insurance not required (soft-ground quake area)'];
-
-  return capitalize(chosen.join('; '));
-}
-
-export function sanitizeBonesReason(
-  raw: string | null | undefined,
-  built: number | null,
-): string {
-  if (!raw || !raw.trim()) {
-    return built != null
-      ? built < 1978
-        ? `Built ${built}: test for lead and asbestos`
-        : `Built ${built}`
-      : 'Year built not listed';
-  }
-  const cleaned = raw.replace(/\s*\(test for lead and asbestos\)/i, ': test for lead and asbestos');
-  return capitalize(cleaned);
-}
-
 export function getPlainChecks(listing: GradeListing): PlainCheckItem[] {
-  const vs = vsEstimatePct(listing.asking, listing.estimate);
-
-  let priceReason = listing.why_price ? capitalize(listing.why_price) : '';
-  if (!priceReason) {
-    if (listing.estimate == null) {
-      priceReason = 'Fewer than 3 similar sales within a mile: no estimate';
-    } else if (listing.too_cheap && vs) {
-      priceReason = `Asking ${vs.pct}% under nearby sales: too cheap to trust, find out why`;
-    } else if (vs && vs.direction !== 'at') {
-      priceReason = `Asking ${vs.pct}% ${vs.direction} similar nearby sales`;
-    } else {
-      priceReason = 'Asking right around similar nearby sales';
-    }
-  }
-
-  const lotReason = listing.why_lot
-    ? capitalize(listing.why_lot)
-    : listing.type !== 'House'
-      ? 'Townhouse: no yard of your own'
-      : 'Lot size not listed';
-
-  const bonesReason = sanitizeBonesReason(listing.why_bones, listing.built);
-  const hazardsReason = sanitizeHazardReason(listing.why_hazards);
-  const roadReason = listing.why_road
-    ? capitalize(listing.why_road)
-    : 'No road proximity data';
-  const resaleReason = listing.why_resale
-    ? capitalize(listing.why_resale)
-    : `${listing.type}${listing.beds != null ? `, ${listing.beds} beds` : ''}`;
-
-  return [
-    { key: 'price', label: 'Price', weight: '30%', score: listing.p_price, reason: priceReason },
-    { key: 'lot', label: 'Lot', weight: '20%', score: listing.p_lot, reason: lotReason },
-    { key: 'bones', label: 'Age', weight: '15%', score: listing.p_bones, reason: bonesReason },
-    {
-      key: 'hazards',
-      label: 'Hazards',
-      weight: '10%',
-      score: listing.p_hazards,
-      reason: hazardsReason,
-    },
-    { key: 'road', label: 'Road', weight: '10%', score: listing.p_road, reason: roadReason },
-    { key: 'resale', label: 'Resale', weight: '10%', score: listing.p_resale, reason: resaleReason },
-  ];
+  return buildCheckRows(listing);
 }
 
 export function getListingTags(listing: GradeListing): ListingTag[] {
@@ -147,7 +34,11 @@ export function getListingTags(listing: GradeListing): ListingTag[] {
   const freeYard = computeFreeYard(listing);
 
   if (freeYard != null && freeYard >= 2500) {
-    tags.push({ label: 'Room for ADU', variant: 'good' });
+    tags.push({ label: 'Room for backyard unit (ADU)', variant: 'good' });
+  }
+
+  if (listing.cul_de_sac) {
+    tags.push({ label: 'Cul-de-sac street', variant: 'good' });
   }
 
   if (listing.busy_ft != null && listing.busy_ft <= 150) {
@@ -159,9 +50,15 @@ export function getListingTags(listing: GradeListing): ListingTag[] {
   } else if (
     listing.p_road != null &&
     listing.p_road >= 90 &&
-    (listing.busy_ft == null || listing.busy_ft > 300)
+    (listing.busy_ft == null || listing.busy_ft > 300) &&
+    (listing.rail_ft == null || listing.rail_ft > 300) &&
+    (listing.hv_power_ft == null || listing.hv_power_ft > 300)
   ) {
     tags.push({ label: 'Quiet street', variant: 'good' });
+  }
+
+  if (listing.recent_flip) {
+    tags.push({ label: 'Quick investor markup (resold within 2 years)', variant: 'warn' });
   }
 
   if (listing.built != null && listing.built < 1978) {
@@ -183,8 +80,17 @@ export function getListingTags(listing: GradeListing): ListingTag[] {
     tags.push({ label: 'Tsunami zone', variant: 'warn' });
   }
 
-  if (listing.well_ft != null && listing.well_ft <= 300) {
-    tags.push({ label: `Oil well ${listing.well_ft} ft away`, variant: 'warn' });
+  const wellDist = listing.active_well_ft ?? listing.well_ft;
+  if (wellDist != null && wellDist <= 300) {
+    tags.push({ label: `Oil well ${Math.round(wellDist)} ft away`, variant: 'warn' });
+  }
+
+  if (listing.rail_ft != null && listing.rail_ft <= 300) {
+    tags.push({ label: `Train tracks ${Math.round(listing.rail_ft)} ft away`, variant: 'warn' });
+  }
+
+  if (listing.hv_power_ft != null && listing.hv_power_ft <= 300) {
+    tags.push({ label: `Power towers ${Math.round(listing.hv_power_ft)} ft away`, variant: 'warn' });
   }
 
   return tags;
@@ -227,7 +133,9 @@ export function getVerdictText(listing: GradeListing): string {
     }
     return `Asking is ${vs.pct}% ${vs.direction} what ${compWord} say it is worth.`;
   }
-  return listing.reasons ? capitalize(listing.reasons) : 'Graded from similar nearby sales.';
+  return listing.reasons
+    ? capitalize(sanitizePlainReason(listing.reasons))
+    : 'Graded from similar nearby sales.';
 }
 
 /**
