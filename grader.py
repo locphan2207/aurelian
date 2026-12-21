@@ -806,8 +806,9 @@ def solve_breakeven_rate(price, total_rent, hoa=0, flood_ins_mo=0):
 # ---------- Seven checks (all plain-English explanations) ----------
 def part_price(ask, v):
     if not v:
-        return None, 'Too few similar nearby sales to estimate value', False
-    pct_under = (v['value'] - ask) / v['value'] * 100.0
+        return None, 'Too few similar nearby sales to estimate value', False, None
+    gap = v['value'] - ask
+    pct_under = gap / v['value'] * 100.0
     raw_disc = math.log(v['value'] / ask)
 
     # Empirical Bayes shrinkage for positive discounts against excess estimation variance
@@ -824,16 +825,26 @@ def part_price(ask, v):
     else:
         s = 60.0 * (1.0 + math.tanh(x / 12.0))
 
-    too_cheap = bool(ask < v['value'] * 0.80)
-    if pct_under > 18.0 and s > 55.0:
-        taper = math.exp(-((pct_under - 18.0) / 10.0) ** 2)
-        s = 55.0 + (s - 55.0) * taper
+    if pct_under >= 30.0 and gap >= 400_000:
+        price_flag = 'too_cheap'
+        too_cheap = True
+        if s > 55.0:
+            taper = math.exp(-((pct_under - 30.0) / 10.0) ** 2)
+            s = 55.0 + (s - 55.0) * taper
+    elif pct_under >= 22.0 and gap >= 260_000:
+        price_flag = 'low'
+        too_cheap = False
+    else:
+        price_flag = None
+        too_cheap = False
 
     s = clip(s, 0.0, 100.0)
     note = f"asking {abs(pct_under):.0f}% {'under' if pct_under >= 0 else 'over'} similar nearby sales"
-    if too_cheap:
-        note += ' — unusually low price, check for hidden repairs or title issues'
-    return s, note, too_cheap
+    if price_flag == 'too_cheap':
+        note += ' — extreme discount, check for major damage, leased land, unpermitted work, or title/tenant issues'
+    elif price_flag == 'low':
+        note += ' — priced low, ask if it is a bidding-war teaser, needs remodel work, or has a catch'
+    return s, note, too_cheap, price_flag
 
 
 def part_lot(h):
@@ -1428,7 +1439,7 @@ for h in active:
     t = h['tags']
     v = value(h, sold, TODAY)
 
-    p_price_val, why_price, too_cheap = part_price(h['price'], v)
+    p_price_val, why_price, too_cheap, price_flag = part_price(h['price'], v)
     p_lot_val, why_lot, shared_building, free_yard = part_lot(h)
     p_schools_val, why_schools = part_schools(h)
     p_bones_val, why_bones, recent_flip = part_bones(h)
@@ -1611,6 +1622,7 @@ for h in active:
         'cap_reason': cap_reason,
         'label': next(l for th, l in LADDER if score >= th) if score is not None else 'No score yet',
         'too_cheap': too_cheap,
+        'price_flag': price_flag,
         'recent_flip': recent_flip,
         'checks_with_data': len(have),
         'checks_total': len(parts),
