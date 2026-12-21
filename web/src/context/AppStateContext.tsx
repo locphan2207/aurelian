@@ -29,6 +29,7 @@ import {
   signOutFirebase,
   skipListingRemote,
   subscribeAuth,
+  waitForAuthReady,
 } from '@/lib/firebase';
 import { filterAndSortListings } from '@/lib/filter';
 import { isNewToday } from '@/lib/format';
@@ -489,38 +490,70 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const unsubscribe = subscribeAuth((nextUser) => {
-      setUser(nextUser);
-      setAuthLoading(false);
+    let cancelled = false;
+    let startupSettled = false;
+    let lastSyncedUid: string | null = null;
 
+    const syncUserLists = (nextUser: User) => {
+      if (lastSyncedUid === nextUser.uid) return;
+      lastSyncedUid = nextUser.uid;
+      void mergeLocalListsToRemote(
+        nextUser.uid,
+        savedIdsRef.current,
+        skippedIdsRef.current,
+      )
+        .then(({ saved, skipped }) => {
+          if (cancelled || lastSyncedUid !== nextUser.uid) return;
+          setSavedIds(saved);
+          setSkippedIds(skipped);
+          writeStoredSet(SAVED_STORAGE_KEY, saved);
+          writeStoredSet(SKIPPED_STORAGE_KEY, skipped);
+        })
+        .catch(() => {
+          // Keep local state usable even if Firestore user sync fails transiently.
+        });
+    };
+
+    const handleAuthUser = (nextUser: User | null) => {
+      if (cancelled) return;
+      setUser(nextUser);
       if (nextUser) {
         setSignInPromptOpen(false);
         setAuthError(null);
-        void mergeLocalListsToRemote(
-          nextUser.uid,
-          savedIdsRef.current,
-          skippedIdsRef.current,
-        )
-          .then(({ saved, skipped }) => {
-            setSavedIds(saved);
-            setSkippedIds(skipped);
-            writeStoredSet(SAVED_STORAGE_KEY, saved);
-            writeStoredSet(SKIPPED_STORAGE_KEY, skipped);
-          })
-          .catch(() => {
-            // Keep local state usable even if Firestore user sync fails transiently.
-          });
+        syncUserLists(nextUser);
+      } else {
+        lastSyncedUid = null;
+      }
+    };
+
+    const unsubscribe = subscribeAuth((nextUser) => {
+      handleAuthUser(nextUser);
+      if (startupSettled && !cancelled) {
+        setAuthLoading(false);
       }
     });
 
-    return unsubscribe;
+    void waitForAuthReady().then(({ user: initialUser, redirectError }) => {
+      if (cancelled) return;
+      startupSettled = true;
+      handleAuthUser(initialUser);
+      if (redirectError && !initialUser) {
+        setAuthError(redirectError.message);
+      }
+      setAuthLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   const maybePromptSignIn = useCallback(() => {
-    if (!isFirebaseConfigured || user || promptedOnceRef.current) return;
+    if (!isFirebaseConfigured || authLoading || user || promptedOnceRef.current) return;
     promptedOnceRef.current = true;
     setSignInPromptOpen(true);
-  }, [user]);
+  }, [authLoading, user]);
 
   const toggleSave = useCallback(
     (listingId: string) => {
