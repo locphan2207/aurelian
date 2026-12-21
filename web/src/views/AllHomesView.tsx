@@ -243,10 +243,18 @@ export function AllHomesView() {
       });
     }
 
+    if (filters.topSchoolsOnly) {
+      tokens.push({
+        id: 'top-schools-only',
+        label: 'Top-rated schools (80+)',
+        onRemove: () => setFilters((prev) => ({ ...prev, topSchoolsOnly: false })),
+      });
+    }
+
     if (filters.hideNuisances) {
       tokens.push({
         id: 'hide-nuisances',
-        label: 'No trains, towers, or wells',
+        label: 'No trains, towers, wells, or industrial',
         onRemove: () => setFilters((prev) => ({ ...prev, hideNuisances: false })),
       });
     }

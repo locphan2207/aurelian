@@ -2,7 +2,7 @@ import type { FilterState, GradeListing, SortOption } from '@/types/listing';
 import { computeFreeYard, fmtShortPrice, gradeWord } from '@/lib/format';
 import { isHighFloodZone } from '@/lib/filter';
 
-export type CheckKey = 'price' | 'lot' | 'bones' | 'hazards' | 'road' | 'resale';
+export type CheckKey = 'price' | 'lot' | 'schools' | 'bones' | 'hazards' | 'road' | 'resale';
 
 export interface CheckMeta {
   key: CheckKey;
@@ -17,50 +17,58 @@ export const CHECK_META: readonly CheckMeta[] = [
   {
     key: 'price',
     label: 'Price deal',
-    weightNum: 35,
-    weight: '35%',
-    weightLabel: '35% of score',
+    weightNum: 30,
+    weight: '30%',
+    weightLabel: '30% of score',
     subtitle: 'Checks asking price vs. nearby sales & room to remodel',
   },
   {
     key: 'lot',
     label: 'Yard & rental space',
-    weightNum: 20,
-    weight: '20%',
-    weightLabel: '20% of score',
+    weightNum: 18,
+    weight: '18%',
+    weightLabel: '18% of score',
     subtitle: 'Checks open yard left for a small backyard home (ADU)',
+  },
+  {
+    key: 'schools',
+    label: 'Schools & neighborhood',
+    weightNum: 15,
+    weight: '15%',
+    weightLabel: '15% of score',
+    subtitle: 'Checks assigned public school ratings, homeowner stability & nearby parks',
   },
   {
     key: 'bones',
     label: 'Home age & layout',
-    weightNum: 15,
-    weight: '15%',
-    weightLabel: '15% of score',
+    weightNum: 12,
+    weight: '12%',
+    weightLabel: '12% of score',
     subtitle: 'Checks build era (pipes/paint), bed-to-bath balance & quick flips',
   },
   {
     key: 'hazards',
     label: 'Flood & quake safety',
-    weightNum: 10,
-    weight: '10%',
-    weightLabel: '10% of score',
+    weightNum: 9,
+    weight: '9%',
+    weightLabel: '9% of score',
     subtitle: 'Checks flood insurance zones, quake ground, fire & oil wells',
   },
   {
     key: 'road',
     label: 'Quiet street',
-    weightNum: 10,
-    weight: '10%',
-    weightLabel: '10% of score',
-    subtitle: 'Checks distance from freeways, busy traffic, trains & power towers',
+    weightNum: 8,
+    weight: '8%',
+    weightLabel: '8% of score',
+    subtitle: 'Checks distance from freeways, busy traffic, trains, power towers & strip-mall docks',
   },
   {
     key: 'resale',
-    label: 'Easy to resell',
-    weightNum: 10,
-    weight: '10%',
-    weightLabel: '10% of score',
-    subtitle: 'Checks monthly HOA fee drag & family-friendly bedroom count',
+    label: 'Shops, malls & resale',
+    weightNum: 8,
+    weight: '8%',
+    weightLabel: '8% of score',
+    subtitle: 'Checks minutes to groceries & shopping centers, monthly HOA fees & bedroom fit',
   },
 ] as const;
 
@@ -241,6 +249,34 @@ function plainLotReason(raw: string | null, listing: GradeListing): string {
   return `${yard.toLocaleString('en-US')} sq ft open yard: too small for a backyard unit (ADU)`;
 }
 
+function plainSchoolsReason(raw: string | null | undefined, listing: GradeListing): string {
+  if (raw && raw.trim()) {
+    return capitalizeFirst(sanitizePlainReason(raw));
+  }
+  const parts: string[] = [];
+  if (listing.school_score != null && Number.isFinite(listing.school_score)) {
+    const highSchool = listing.high_school?.trim();
+    parts.push(
+      highSchool
+        ? `Assigned schools rated ${Math.round(listing.school_score)}/100 (${highSchool})`
+        : `Assigned schools rated ${Math.round(listing.school_score)}/100`,
+    );
+  } else if (listing.high_school?.trim()) {
+    parts.push(`Assigned high school: ${listing.high_school.trim()}`);
+  }
+  if (listing.tract_owner_pct != null && Number.isFinite(listing.tract_owner_pct)) {
+    parts.push(`${Math.round(listing.tract_owner_pct)}% owner-occupied neighborhood`);
+  }
+  if (listing.park_ft != null && listing.park_ft <= 1320) {
+    const parkName = listing.park_name?.trim();
+    parts.push(parkName ? `walk to ${parkName}` : 'walk to a neighborhood park');
+  }
+  if (parts.length > 0) {
+    return capitalizeFirst(parts.join('; '));
+  }
+  return 'School & neighborhood ratings load on next refresh';
+}
+
 function plainBonesReason(raw: string | null, listing: GradeListing): string {
   if (raw && raw.trim()) {
     return capitalizeFirst(sanitizePlainReason(raw));
@@ -261,6 +297,12 @@ function plainRoadReason(raw: string | null, listing: GradeListing): string {
   }
   if (listing.rail_ft != null && listing.rail_ft <= 300) {
     return `${Math.round(listing.rail_ft)} ft from train tracks`;
+  }
+  if (listing.retail_adj_ft != null && listing.retail_adj_ft <= 150) {
+    return `Backs onto a strip-mall lot (${Math.round(listing.retail_adj_ft)} ft away)`;
+  }
+  if (listing.industrial_ft != null && listing.industrial_ft <= 250) {
+    return `Next to an industrial zone (${Math.round(listing.industrial_ft)} ft away)`;
   }
   if (listing.busy_ft != null && listing.busy_ft <= 300) {
     return `${Math.round(listing.busy_ft)} ft from a major road`;
@@ -283,6 +325,7 @@ export function buildCheckRows(listing: GradeListing): CheckRowData[] {
   const scores: Record<CheckKey, number | null> = {
     price: listing.p_price,
     lot: listing.p_lot,
+    schools: listing.p_schools ?? null,
     bones: listing.p_bones,
     hazards: listing.p_hazards,
     road: listing.p_road,
@@ -292,6 +335,7 @@ export function buildCheckRows(listing: GradeListing): CheckRowData[] {
   const reasons: Record<CheckKey, string> = {
     price: plainPriceReason(listing.why_price, listing),
     lot: plainLotReason(listing.why_lot, listing),
+    schools: plainSchoolsReason(listing.why_schools, listing),
     bones: plainBonesReason(listing.why_bones, listing),
     hazards: plainHazardReason(listing.why_hazards, listing),
     road: plainRoadReason(listing.why_road, listing),
@@ -307,7 +351,7 @@ export function buildCheckRows(listing: GradeListing): CheckRowData[] {
 
 /**
  * Detects when a safety or location cap held the home's overall score at least 5 points
- * below the weighted sum of its 6 checks.
+ * below the weighted sum of its available checks.
  */
 export function computeScoreCapInfo(listing: GradeListing): ScoreCapInfo | null {
   if (listing.score == null) return null;
@@ -319,6 +363,7 @@ export function computeScoreCapInfo(listing: GradeListing): ScoreCapInfo | null 
     const scores: Record<CheckKey, number | null> = {
       price: listing.p_price,
       lot: listing.p_lot,
+      schools: listing.p_schools ?? null,
       bones: listing.p_bones,
       hazards: listing.p_hazards,
       road: listing.p_road,
@@ -412,8 +457,36 @@ export function buildDetailTags(listing: GradeListing): DetailTag[] {
   const tags: DetailTag[] = [];
   const yard = computeFreeYard(listing);
 
+  if (listing.school_score != null && listing.school_score >= 85) {
+    const highSchool = listing.high_school?.trim();
+    tags.push({
+      label: highSchool ? `Top-rated schools (${highSchool})` : 'Top-rated schools',
+      tone: 'positive',
+    });
+  }
+
   if (yard != null && yard >= 2500) {
     tags.push({ label: 'Room for backyard unit (ADU)', tone: 'positive' });
+  }
+
+  if (listing.park_ft != null && listing.park_ft <= 1320) {
+    const parkName = listing.park_name?.trim();
+    tags.push({
+      label: parkName ? `Walk to ${parkName}` : 'Walk to nearby park',
+      tone: 'positive',
+    });
+  }
+
+  if (
+    listing.grocery_mi != null &&
+    listing.grocery_mi <= 0.5 &&
+    (listing.retail_adj_ft == null || listing.retail_adj_ft > 150)
+  ) {
+    const groceryName = listing.grocery_name?.trim();
+    tags.push({
+      label: groceryName ? `Near ${groceryName} & shops` : 'Near groceries & shops',
+      tone: 'positive',
+    });
   }
 
   if (listing.cul_de_sac) {
@@ -425,9 +498,19 @@ export function buildDetailTags(listing: GradeListing): DetailTag[] {
     (listing.freeway_ft == null || listing.freeway_ft > 1000) &&
     (listing.rail_ft == null || listing.rail_ft > 300) &&
     (listing.hv_power_ft == null || listing.hv_power_ft > 300) &&
+    (listing.retail_adj_ft == null || listing.retail_adj_ft > 150) &&
+    (listing.industrial_ft == null || listing.industrial_ft > 250) &&
     (listing.p_road == null || listing.p_road >= 90);
   if (quietRoad && listing.p_road != null) {
     tags.push({ label: 'Quiet street', tone: 'positive' });
+  }
+
+  if (listing.retail_adj_ft != null && listing.retail_adj_ft <= 150) {
+    tags.push({ label: 'Backs onto strip-mall lot', tone: 'warning' });
+  }
+
+  if (listing.industrial_ft != null && listing.industrial_ft <= 250) {
+    tags.push({ label: 'Next to industrial zone', tone: 'warning' });
   }
 
   if (listing.too_cheap) {

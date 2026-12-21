@@ -457,6 +457,34 @@ export function MapView() {
         onRemove: () => setFilters((prev) => ({ ...prev, hideTooCheap: false })),
       });
     }
+    if (filters.topSchoolsOnly) {
+      tokens.push({
+        id: 'top-schools-only',
+        label: 'Top-rated schools (80+)',
+        onRemove: () => setFilters((prev) => ({ ...prev, topSchoolsOnly: false })),
+      });
+    }
+    if (filters.strongBargainOnly) {
+      tokens.push({
+        id: 'strong-bargain-only',
+        label: 'Strong room to bargain',
+        onRemove: () => setFilters((prev) => ({ ...prev, strongBargainOnly: false })),
+      });
+    }
+    if (filters.hideRecentFlips) {
+      tokens.push({
+        id: 'hide-recent-flips',
+        label: 'No quick markups',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideRecentFlips: false })),
+      });
+    }
+    if (filters.hideNuisances) {
+      tokens.push({
+        id: 'hide-nuisances',
+        label: 'No trains, towers, wells, or industrial',
+        onRemove: () => setFilters((prev) => ({ ...prev, hideNuisances: false })),
+      });
+    }
     return tokens;
   }, [filters, setFilters]);
 
