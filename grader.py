@@ -1,305 +1,1501 @@
-"""House grader, version 2: Redfin MLS downloads in, one score per home out.
+"""House grader, version 4: Cauchy spatial kernel, Empirical Bayes pricing,
+deal-breaker safety caps, and low-vs-high mortgage-rate bargaining.
 
-Run:  python3 -I grader2.py
-Inputs (data/): Redfin CSVs — homes for sale and homes sold. Zillow ZHVI by ZIP
-(data/zhvi_sfr.csv) moves an older sale's price to today's market.
-Outputs (out/): listings.json (every listing graded), test.json (each sold home
-priced from earlier sales only), methods.json (pricing methods compared).
+Run:  python3 -I grader.py
+Inputs (data/, geo/):
+  - Redfin & RentCast CSVs in data/redfin/ and data/rentcast/
+  - data/zhvi_sfr.csv (Zillow ZIP home values)
+  - data/zori.csv (optional, Zillow ZIP rents)
+  - data/pmms_history.csv (optional, Freddie Mac 30-yr mortgage rates)
+  - geo/tags.json (hazard, road, rail, power, and satellite building tags)
+Outputs (out/):
+  - listings.json (every active listing graded)
+  - test.json (each arm's-length sold home priced from earlier sales only)
+  - methods.json (pricing methods compared)
+  - confidence.json (out-of-sample error by confidence tier)
 """
-import csv, glob, json, math, os, re, statistics as st
-from datetime import date, datetime
+from bisect import bisect_right
+from collections import Counter
+import csv
+from datetime import date, datetime, timedelta
+import glob
+import json
+import math
+import os
+import re
+import statistics as st
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
+OUT = os.path.join(HERE, 'out')
+os.makedirs(OUT, exist_ok=True)
 TODAY = date.fromisoformat(os.environ['AS_OF_DATE']) if os.environ.get('AS_OF_DATE') else date.today()
 
+
 def num(v):
-    try: return float(str(v).replace(',', '')) if v not in ('', None) else None
-    except ValueError: return None
+    try:
+        return float(str(v).replace(',', '').strip()) if v not in ('', None) else None
+    except ValueError:
+        return None
+
+
+def parse_bool(v):
+    if v in (True, False):
+        return v
+    s = str(v or '').strip().lower()
+    if s in ('1', 'true', 'yes', 'y'):
+        return True
+    if s in ('0', 'false', 'no', 'n'):
+        return False
+    return None
+
 
 def parse_date(s):
-    try: return datetime.strptime(s, '%B-%d-%Y').date()
-    except (ValueError, TypeError): return None
+    if not s:
+        return None
+    s = str(s).strip()
+    for fmt in ('%B-%d-%Y', '%Y-%m-%d', '%m/%d/%Y'):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    return None
+
 
 def norm_addr(addr, city):
-    return (re.sub(r'[^a-z0-9]+', '', (addr or '').lower()), re.sub(r'[^a-z0-9]+', '', (city or '').lower()))
+    return (
+        re.sub(r'[^a-z0-9]+', '', (addr or '').lower()),
+        re.sub(r'[^a-z0-9]+', '', (city or '').lower()),
+    )
+
+
+def clip(x, lo, hi):
+    return lo if x < lo else (hi if x > hi else x)
+
+
+def interp(x, pts):
+    """Piecewise linear interpolation over sorted (x, y) anchor points."""
+    if x <= pts[0][0]:
+        return pts[0][1]
+    if x >= pts[-1][0]:
+        return pts[-1][1]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if x0 <= x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return pts[-1][1]
+
+
+def weighted_quantile(vals, weights, q):
+    """Weighted quantile in [0, 1] for parallel lists of values and positive weights."""
+    pairs = sorted((v, w) for v, w in zip(vals, weights) if w > 0)
+    if not pairs:
+        return None
+    tot = sum(w for _, w in pairs)
+    if tot <= 0:
+        return st.median(v for v, _ in pairs)
+    target = q * tot
+    acc = 0.0
+    for i, (v, w) in enumerate(pairs):
+        acc += w
+        if acc >= target:
+            return v
+    return pairs[-1][0]
+
 
 URLCOL = 'URL (SEE https://www.redfin.com/buy-a-home/comparative-market-analysis FOR INFO ON PRICING)'
+
+
 def load():
     sold, active, sources = [], [], set()
-    files = sorted(glob.glob(os.path.join(HERE, 'data', 'redfin', '*.csv'))) + sorted(glob.glob(os.path.join(HERE, 'data', 'rentcast', '*.csv')))
+    files = (
+        sorted(glob.glob(os.path.join(HERE, 'data', 'redfin', '*.csv')))
+        + sorted(glob.glob(os.path.join(HERE, 'data', 'rentcast', '*.csv')))
+    )
     for f in files:
         src = 'redfin' if os.sep + 'redfin' + os.sep in f else 'rentcast'
         sources.add(src)
-        for r in csv.DictReader(open(f)):
-            if not r.get('ADDRESS'): continue
-            h = {'addr': r['ADDRESS'], 'city': r['CITY'], 'zip': r['ZIP OR POSTAL CODE'][:5],
-                 'type': 'TH' if r['PROPERTY TYPE'] == 'Townhouse' else 'SFR' if r['PROPERTY TYPE'] == 'Single Family Residential' else 'OTHER',
-                 'beds': num(r['BEDS']), 'baths': num(r['BATHS']), 'sqft': num(r['SQUARE FEET']),
-                 'lot': num(r['LOT SIZE']), 'built': num(r['YEAR BUILT']), 'price': num(r['PRICE']),
-                 'dom': num(r['DAYS ON MARKET']), 'hoa': num(r['HOA/MONTH']), 'status': r['STATUS'],
-                 'url': r.get(URLCOL, ''), 'lat': num(r['LATITUDE']), 'lon': num(r['LONGITUDE']),
-                 'kind': r['SALE TYPE'], 'date': parse_date(r['SOLD DATE']), 'source': src}
-            if h['kind'] == 'PAST SALE':
-                if h['date'] and h['sqft'] and h['price']: sold.append(h)   # undated sales: when is unknown, so unusable
-            elif h['kind'] == 'MLS Listing':
-                active.append(h)    # new-construction "plans" are not homes yet
+        with open(f) as fp:
+            for r in csv.DictReader(fp):
+                if not r.get('ADDRESS'):
+                    continue
+                pt = r.get('PROPERTY TYPE', '')
+                ptype = (
+                    'TH' if pt == 'Townhouse'
+                    else 'SFR' if pt == 'Single Family Residential'
+                    else 'CONDO' if 'Condo' in pt
+                    else 'OTHER'
+                )
+                last_sd = parse_date(r.get('LAST_SALE_DATE'))
+                listed_d = parse_date(r.get('LISTED_DATE'))
+                h = {
+                    'addr': r['ADDRESS'],
+                    'city': r['CITY'],
+                    'zip': str(r.get('ZIP OR POSTAL CODE') or '')[:5],
+                    'type': ptype,
+                    'beds': num(r.get('BEDS')),
+                    'baths': num(r.get('BATHS')),
+                    'sqft': num(r.get('SQUARE FEET')),
+                    'lot': num(r.get('LOT SIZE')),
+                    'built': num(r.get('YEAR BUILT')),
+                    'price': num(r.get('PRICE')),
+                    'dom': num(r.get('DAYS ON MARKET')),
+                    'hoa': num(r.get('HOA/MONTH')),
+                    'status': r.get('STATUS', ''),
+                    'url': r.get(URLCOL, ''),
+                    'lat': num(r.get('LATITUDE')),
+                    'lon': num(r.get('LONGITUDE')),
+                    'kind': r.get('SALE TYPE', ''),
+                    'date': parse_date(r.get('SOLD DATE')),
+                    'source': src,
+                    'original_price': num(r.get('ORIGINAL_PRICE')),
+                    'price_cuts': int(num(r.get('PRICE_CUTS')) or 0) if r.get('PRICE_CUTS') not in ('', None) else 0,
+                    'listed_date': listed_d.isoformat() if listed_d else None,
+                    'last_sale_date': last_sd.isoformat() if last_sd else None,
+                    'last_sale_date_obj': last_sd,
+                    'last_sale_price': num(r.get('LAST_SALE_PRICE')),
+                    'has_pool': parse_bool(r.get('HAS_POOL')),
+                    'addr_key': norm_addr(r['ADDRESS'], r['CITY']),
+                }
+                if h['kind'] == 'PAST SALE':
+                    if h['date'] and h['sqft'] and h['price'] and h['lat'] is not None and h['lon'] is not None:
+                        sold.append(h)
+                elif h['kind'] == 'MLS Listing':
+                    active.append(h)
+
     seen, uniq = set(), []
     for h in active:
-        k = norm_addr(h['addr'], h['city'])
-        if k in seen or (h['url'] and h['url'] in seen): continue
+        k = h['addr_key']
+        if k in seen or (h['url'] and h['url'] in seen):
+            continue
         seen.add(k)
-        if h['url']: seen.add(h['url'])
+        if h['url']:
+            seen.add(h['url'])
         uniq.append(h)
-    seen_s, us = set(), []    # deduplicate overlapping downloads across sources
+
+    seen_s, us = set(), []
     for h in sold:
-        k = (*norm_addr(h['addr'], h['city']), h['date'])
-        if k in seen_s: continue
-        seen_s.add(k); us.append(h)
+        k = (*h['addr_key'], h['date'])
+        if k in seen_s:
+            continue
+        seen_s.add(k)
+        us.append(h)
     sold = us
-    for i, h in enumerate(sold): h['id'] = f's{i}'
-    for i, h in enumerate(uniq): h['id'] = f'l{i}'
+    for i, h in enumerate(sold):
+        h['id'] = f's{i}'
+    for i, h in enumerate(uniq):
+        h['id'] = f'l{i}'
     return sold, uniq, sorted(sources)
 
-sold, active, SOURCES = load()
-TAGS = json.load(open(os.path.join(HERE, 'geo', 'tags.json')))   # tools/hazards.py, tools/roads.py
-for h in sold + active: h['tags'] = TAGS.get(h['url'] or h['addr'], {})
 
-# Zillow ZHVI by ZIP, monthly — to move a sale's price to another month
+raw_sold, active, SOURCES = load()
+tags_path = os.path.join(HERE, 'geo', 'tags.json')
+TAGS = json.load(open(tags_path)) if os.path.exists(tags_path) else {}
+for h in raw_sold + active:
+    h['tags'] = TAGS.get(h['url'] or h['addr'], {})
+
+# ---------- Zillow ZHVI by ZIP (monthly) ----------
 zh, months = {}, []
 with open(os.path.join(HERE, 'data', 'zhvi_sfr.csv')) as f:
-    rd = csv.reader(f); head = next(rd)
-    mc = [i for i, h in enumerate(head) if h[:2] == '20']; months = [head[i][:7] for i in mc]
+    rd = csv.reader(f)
+    head = next(rd)
+    mc = [i for i, col in enumerate(head) if col[:2] == '20']
+    months = [head[i][:7] for i in mc]
+    c_idx, s_idx, r_idx = head.index('CountyName'), head.index('State'), head.index('RegionName')
     for row in rd:
-        if row[head.index('CountyName')] == 'Orange County' and row[head.index('State')] == 'CA':
-            zh[row[head.index('RegionName')].zfill(5)] = [num(row[i]) for i in mc]
+        if row[c_idx] == 'Orange County' and row[s_idx] == 'CA':
+            zh[row[r_idx].zfill(5)] = [num(row[i]) for i in mc]
 LAST = max(i for i in range(len(months)) if any(v[i] for v in zh.values()))
+MONTH_IDX = {m: i for i, m in enumerate(months)}
+
+
 def index_at(z, d):
-    s = zh.get(z) or zh['92708']
-    ym = d.strftime('%Y-%m'); i = min(months.index(ym) if ym in months else LAST, LAST)
-    while s[i] is None and i > 0: i -= 1
+    s = zh.get(z) or zh.get('92708') or next(iter(zh.values()))
+    ym = d.strftime('%Y-%m')
+    i = min(MONTH_IDX.get(ym, LAST), LAST)
+    while s[i] is None and i > 0:
+        i -= 1
     return s[i]
 
-def miles(a, b):
-    dl = math.radians(b['lat'] - a['lat']); dn = math.radians(b['lon'] - a['lon'])
-    x = math.sin(dl / 2) ** 2 + math.cos(math.radians(a['lat'])) * math.cos(math.radians(b['lat'])) * math.sin(dn / 2) ** 2
-    return 3958.8 * 2 * math.asin(math.sqrt(x))
 
-# ---------- what is it worth ----------
-BUSY_FT, BUSY_ADJ = 300, 0.98   # measured: within 300 ft of a major road, sold ~2% under neighbours (see test)
-def busy(h): return h['tags'].get('busy_ft', 9e9) <= BUSY_FT
-def value(s, pool, when, method='v2', road=True):
-    """method 'spec': same ZIP, last 6 months, median $/sqft x sqft (the spec as first written).
-       method 'v2': nearest similar sales (distance, size, lot, beds, type), each moved to the
-       subject's size and month, median of up to 8."""
+# ---------- Zillow ZORI rents by ZIP (optional, with city fallback) ----------
+zori_latest, zori_yoy = {}, {}
+zori_path = os.path.join(HERE, 'data', 'zori.csv')
+if os.path.exists(zori_path):
+    with open(zori_path) as f:
+        rd = csv.reader(f)
+        head = next(rd)
+        zmc = [i for i, col in enumerate(head) if col[:2] == '20']
+        if zmc and 'RegionName' in head and 'State' in head:
+            r_idx = head.index('RegionName')
+            s_idx = head.index('State')
+            c_idx = head.index('CountyName') if 'CountyName' in head else None
+            for row in rd:
+                if row[s_idx] != 'CA':
+                    continue
+                if c_idx is not None and row[c_idx] != 'Orange County':
+                    continue
+                zcode = row[r_idx].zfill(5)
+                vals = [num(row[i]) for i in zmc]
+                li = len(vals) - 1
+                while li >= 0 and vals[li] is None:
+                    li -= 1
+                if li >= 0:
+                    zori_latest[zcode] = vals[li]
+                    if li >= 12 and vals[li - 12]:
+                        zori_yoy[zcode] = round(100.0 * (vals[li] / vals[li - 12] - 1.0), 1)
+
+# Build city-level ZORI fallback for small ZIPs (e.g. 92844)
+city_zips = {}
+for h in active + raw_sold:
+    if h['city'] and h['zip']:
+        city_zips.setdefault(h['city'], set()).add(h['zip'])
+city_zori = {}
+city_zori_yoy = {}
+for city, zset in city_zips.items():
+    rvals = [zori_latest[z] for z in zset if z in zori_latest]
+    gvals = [zori_yoy[z] for z in zset if z in zori_yoy]
+    if rvals:
+        city_zori[city] = st.median(rvals)
+    if gvals:
+        city_zori_yoy[city] = round(st.median(gvals), 1)
+OC_ZORI_MED = st.median(zori_latest.values()) if zori_latest else None
+OC_ZORI_YOY_MED = round(st.median(zori_yoy.values()), 1) if zori_yoy else None
+
+
+def zip_rent_base(z, city):
+    base = zori_latest.get(z) or city_zori.get(city) or OC_ZORI_MED
+    yoy = zori_yoy.get(z)
+    if yoy is None:
+        yoy = city_zori_yoy.get(city, OC_ZORI_YOY_MED)
+    return base, yoy
+
+
+# ---------- Freddie Mac PMMS 30-yr mortgage rates (optional) ----------
+PMMS_DATES, PMMS_RATES = [], []
+pmms_path = os.path.join(HERE, 'data', 'pmms_history.csv')
+if os.path.exists(pmms_path):
+    pairs = []
+    with open(pmms_path) as f:
+        for r in csv.DictReader(f):
+            dt = parse_date(r.get('date'))
+            rt = num(r.get('pmms30'))
+            if dt and rt and rt > 0:
+                pairs.append((dt, rt))
+    pairs.sort(key=lambda t: t[0])
+    PMMS_DATES = [p[0] for p in pairs]
+    PMMS_RATES = [p[1] for p in pairs]
+
+
+def pmms_at(d):
+    if not PMMS_DATES:
+        return 6.50
+    i = bisect_right(PMMS_DATES, d) - 1
+    if i < 0:
+        return PMMS_RATES[0]
+    return PMMS_RATES[i]
+
+
+def pmms_avg(d, weeks=13):
+    if not PMMS_DATES:
+        return 6.50
+    i = bisect_right(PMMS_DATES, d) - 1
+    if i < 0:
+        return PMMS_RATES[0]
+    lo = max(0, i - weeks + 1)
+    return sum(PMMS_RATES[lo:i + 1]) / (i - lo + 1)
+
+
+def pmt_factor(rate_pct):
+    r = (rate_pct / 100.0) / 12.0
+    n = 360
+    return r / (1.0 - (1.0 + r) ** -n) if r > 0 else 1.0 / n
+
+
+def rate_shock_at(d):
+    """Orthogonal unabsorbed mortgage-rate shock: 35-day-prior lock rate vs 13-week ZHVI-absorbed rate."""
+    if not PMMS_DATES:
+        return 1.0
+    r_lock = pmms_at(d - timedelta(days=35))
+    r_zhvi = pmms_avg(d, weeks=13)
+    return pmt_factor(r_zhvi) / pmt_factor(r_lock)
+
+
+RATE_NOW = round(pmms_at(TODAY), 2) if PMMS_DATES else 6.50
+RATE_LOW = 5.50
+
+
+# ---------- Arm's-length sold filter ----------
+def is_arms_length(h):
+    if not h['sqft'] or h['sqft'] < 550 or not h['price'] or h['price'] <= 0:
+        return False
+    z_ref = index_at(h['zip'], h['date'])
+    if not z_ref or z_ref <= 0:
+        return False
+    rel = (h['price'] / h['sqft']) / (z_ref / 1800.0)
+    return 0.42 <= rel <= 3.20
+
+
+sold = [h for h in raw_sold if is_arms_length(h)]
+FILTERED_OUT_SOLD = len(raw_sold) - len(sold)
+
+# Index prior sold prices by addr_key for recent-flip detection
+SOLD_BY_ADDR = {}
+for h in sold:
+    SOLD_BY_ADDR.setdefault(h['addr_key'], []).append(h)
+for lst in SOLD_BY_ADDR.values():
+    lst.sort(key=lambda x: x['date'], reverse=True)
+
+
+# ---------- Spatial geometry helpers ----------
+def miles(a, b):
+    dl = math.radians(b['lat'] - a['lat'])
+    dn = math.radians(b['lon'] - a['lon'])
+    x = (
+        math.sin(dl / 2) ** 2
+        + math.cos(math.radians(a['lat'])) * math.cos(math.radians(b['lat'])) * math.sin(dn / 2) ** 2
+    )
+    return 3958.8 * 2 * math.asin(math.sqrt(min(1.0, x)))
+
+
+# OC Pacific shoreline polyline (Seal Beach -> Sunset -> Bolsa Chica -> HB Pier -> Santa Ana River -> Newport)
+COAST_PTS = [
+    (33.7420, -118.1080),
+    (33.7130, -118.0670),
+    (33.6880, -118.0400),
+    (33.6550, -118.0050),
+    (33.6290, -117.9590),
+    (33.6000, -117.9290),
+]
+COS_LAT0 = math.cos(math.radians(33.70))
+
+
+def coast_miles(lat, lon):
+    """Perpendicular distance in miles to the OC Pacific shoreline."""
+    if lat is None or lon is None:
+        return 5.0
+    px = lon * COS_LAT0 * 69.0
+    py = lat * 69.0
+    best = 99.0
+    for (a_lat, a_lon), (b_lat, b_lon) in zip(COAST_PTS, COAST_PTS[1:]):
+        ax, ay = a_lon * COS_LAT0 * 69.0, a_lat * 69.0
+        bx, by = b_lon * COS_LAT0 * 69.0, b_lat * 69.0
+        dx, dy = bx - ax, by - ay
+        ab2 = dx * dx + dy * dy
+        t = clip(((px - ax) * dx + (py - ay) * dy) / ab2, 0.0, 1.0) if ab2 > 0 else 0.0
+        d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+        if d < best:
+            best = d
+    return best
+
+
+def coast_log_adj(h):
+    """Log price level gradient for perpendicular ocean proximity + tsunami/harbour enclave."""
+    cm = h['coast_mi']
+    tsunami = 1.0 if h['tags'].get('tsunami') else 0.0
+    return 0.60 * math.exp(-cm / 0.75) + 0.22 * tsunami
+
+
+def road_log_adj(h):
+    """Smooth arterial road decay (and minor 2-story offset)."""
+    b = h['tags'].get('busy_ft')
+    adj = (-0.06 * math.exp(-b / 200.0)) if b is not None else 0.0
+    if h['tags'].get('est_stories') == 2:
+        adj -= 0.02
+    return adj
+
+
+def age_log_adj(built):
+    if not built:
+        return 0.0
+    return 0.0012 * (built - 1960.0) + 0.0035 * max(0.0, built - 1995.0)
+
+
+# Precompute static spatial features on all homes
+for h in raw_sold + active:
+    h['coast_mi'] = coast_miles(h['lat'], h['lon'])
+    h['coast_adj'] = coast_log_adj(h)
+    h['road_adj'] = road_log_adj(h)
+    h['age_adj'] = age_log_adj(h['built'])
+    h['is_shared_hoa'] = ('#' in h['addr']) or bool(h['hoa'] and h['lot'] and h['lot'] > 15000)
+    h['tsu'] = 1.0 if h['tags'].get('tsunami') else 0.0
+    h['hoa_flag'] = bool(h['hoa'] and h['hoa'] >= 100)
+
+
+# ---------- Valuation engines (spec, v2 baseline, and v4 Cauchy + Tukey) ----------
+BUSY_FT_V2, BUSY_ADJ_V2 = 300, 0.98
+
+
+def busy_v2(h):
+    return h['tags'].get('busy_ft', 9e9) <= BUSY_FT_V2
+
+
+def value_legacy(s, pool, when, method='v2', road=True):
+    """Legacy 'spec' and 'v2' methods kept strictly for before/after backtest comparison."""
     cands = []
     for c in pool:
-        if c['id'] == s.get('id') or c['date'] >= when or c['type'] != s['type']: continue
+        if c['addr_key'] == s['addr_key'] or c['date'] >= when or c['type'] != s['type']:
+            continue
         age = (when - c['date']).days
         if method == 'spec':
-            if c['zip'] != s['zip'] or age > 183: continue
-            if not 0.8 <= c['sqft'] / s['sqft'] <= 1.2: continue
-            cands.append((0, c['price'] / c['sqft'] * s['sqft'], c)); continue
+            if c['zip'] != s['zip'] or age > 183:
+                continue
+            if not 0.8 <= c['sqft'] / s['sqft'] <= 1.2:
+                continue
+            cands.append((0, c['price'] / c['sqft'] * s['sqft'], c))
+            continue
         d = miles(s, c)
-        if d > 1.0 or age > 365: continue
+        if d > 1.0 or age > 365:
+            continue
         r = c['sqft'] / s['sqft']
-        if not 0.7 <= r <= 1.4: continue
-        if s['beds'] and c['beds'] and abs(s['beds'] - c['beds']) > 1: continue
-        lr = (c['lot'] / s['lot']) if (s['lot'] and c['lot']) else 1
-        if s['type'] == 'SFR' and not 0.6 <= lr <= 1.6: continue
+        if not 0.7 <= r <= 1.4:
+            continue
+        if s['beds'] and c['beds'] and abs(s['beds'] - c['beds']) > 1:
+            continue
+        lr = (c['lot'] / s['lot']) if (s['lot'] and c['lot']) else 1.0
+        if s['type'] == 'SFR' and not 0.6 <= lr <= 1.6:
+            continue
         p = c['price'] * index_at(s['zip'], when) / index_at(c['zip'], c['date'])
         p *= (s['sqft'] / c['sqft']) ** 0.7
-        if road: p *= (BUSY_ADJ if busy(s) else 1) / (BUSY_ADJ if busy(c) else 1)
+        if road:
+            p *= (BUSY_ADJ_V2 if busy_v2(s) else 1.0) / (BUSY_ADJ_V2 if busy_v2(c) else 1.0)
         score = d / 0.5 + abs(math.log(r)) * 3 + abs(math.log(lr)) + age / 365
         cands.append((score, p, c))
-    if len(cands) < 3: return None
-    cands.sort(key=lambda t: t[0]); use = cands[:8]
-    ps = [t[1] for t in use]; v = st.median(ps)
+    if len(cands) < 3:
+        return None
+    cands.sort(key=lambda t: t[0])
+    use = cands[:8]
+    ps = [t[1] for t in use]
+    v = st.median(ps)
     q1, q3 = (st.quantiles(ps, n=4)[0], st.quantiles(ps, n=4)[2]) if len(ps) >= 4 else (min(ps), max(ps))
     spread = (q3 - q1) / v
     near = sum(1 for t in use if miles(s, t[2]) <= 0.5) if method == 'v2' else len(use)
     conf = 'high' if len(use) >= 5 and spread <= 0.10 and near >= 3 else 'low' if len(use) < 4 or spread > 0.2 else 'medium'
-    return {'value': v, 'n': len(use), 'spread': spread, 'conf': conf,
-            'comps': '; '.join(f"{t[2]['addr']} ${t[2]['price']/1e6:.2f}M {t[2]['date']:%b %Y}" for t in use[:3])}
+    return {'value': v, 'n': len(use), 'spread': spread, 'conf': conf}
 
-# ---------- the test: each sold home priced only from sales before it ----------
-def test(method, label, road=True):
-    errs = []; rows = []
-    for s in sold:
-        if s['type'] == 'OTHER': continue
-        v = value(s, sold, s['date'], method, road)
-        if not v: continue
-        e = (v['value'] - s['price']) / s['price'] * 100
+
+def effective_lot(h):
+    """Usable lot size for hedonic sizing (ignores shared HOA mega-lots)."""
+    if h['type'] != 'SFR' or not h['lot'] or h['lot'] < 1000 or h['is_shared_hoa']:
+        return None
+    return clip(h['lot'], 1500.0, 25000.0)
+
+
+# Strictly causal 55-day trailing closed-sale realization log populated during chronological backtest
+REALIZATION_DATES = []
+REALIZATION_RATIOS = []
+
+
+def realization_mult_at(when):
+    """Strictly causal 55-day trailing closed-sale realization multiplier (^0.45)."""
+    if not REALIZATION_DATES:
+        return 1.0
+    hi = bisect_right(REALIZATION_DATES, when - timedelta(days=1))
+    lo = bisect_right(REALIZATION_DATES, when - timedelta(days=56))
+    w55 = REALIZATION_RATIOS[lo:hi]
+    if len(w55) < 15:
+        return 1.0
+    return clip(st.median(w55), 0.90, 1.10) ** 0.45
+
+
+def value(s, pool, when, apply_realization=True):
+    """v4 Valuation: Two-tier pool, causal hedonic adjustments, Cauchy (nu=1) kernel over
+    top 14 comps, 1-step Tukey-biweight trimming in log-price space, and calibrated sigma."""
+    if not s['sqft'] or s['lat'] is None or s['lon'] is None:
+        return None
+
+    z_s_when = index_at(s['zip'], when)
+    shock_when = rate_shock_at(when)
+    s_lot = effective_lot(s)
+
+    def build_cands(max_d, sqft_lo, sqft_hi, allow_cross):
+        out = []
+        for c in pool:
+            if c['addr_key'] == s['addr_key'] or c['date'] >= when:
+                continue
+            age = (when - c['date']).days
+            if age <= 0 or age > 365:
+                continue
+            same_type = (c['type'] == s['type'])
+            if not same_type:
+                if not allow_cross:
+                    continue
+                if not ((s['type'] in ('TH', 'CONDO') and c['type'] == 'SFR')
+                        or (s['type'] == 'SFR' and c['type'] == 'TH')):
+                    continue
+            d = miles(s, c)
+            if d > max_d:
+                continue
+            r_sqft = c['sqft'] / s['sqft']
+            if not (sqft_lo <= r_sqft <= sqft_hi):
+                continue
+
+            # 1. Time ZHVI adjustment
+            z_c_when = index_at(c['zip'], when)
+            z_c_sale = index_at(c['zip'], c['date'])
+            time_mult = z_c_when / z_c_sale
+
+            # 2. Distance-blended cross-ZIP ZHVI
+            if s['zip'] != c['zip']:
+                alpha = clip(d / 0.80, 0.25, 0.65)
+                zip_mult = (z_s_when / z_c_when) ** alpha
+            else:
+                zip_mult = 1.0
+
+            # 3. Joint building & lot size (or cross-type townhouse->SFR bridge)
+            c_lot = effective_lot(c)
+            lr = 1.0
+            if same_type and s['type'] == 'SFR' and s_lot and c_lot:
+                lr = c_lot / s_lot
+                size_mult = ((s['sqft'] / c['sqft']) ** 0.53) * ((s_lot / c_lot) ** 0.22)
+            elif not same_type and s['type'] in ('TH', 'CONDO') and c['type'] == 'SFR':
+                lot_c = c_lot or 6000.0
+                size_mult = 0.86 * ((s['sqft'] / c['sqft']) ** 0.68) * ((2200.0 / lot_c) ** 0.20)
+            elif not same_type and s['type'] == 'SFR' and c['type'] == 'TH':
+                lot_s = s_lot or 6000.0
+                size_mult = (1.0 / 0.86) * ((s['sqft'] / c['sqft']) ** 0.68) * ((lot_s / 2200.0) ** 0.20)
+            else:
+                size_mult = (s['sqft'] / c['sqft']) ** 0.68
+
+            # 4. Nonlinear age + baths
+            age_mult = math.exp(s['age_adj'] - c['age_adj']) if (s['built'] and c['built']) else 1.0
+            if s['baths'] is not None and c['baths'] is not None:
+                baths_mult = math.exp(0.015 * clip(s['baths'] - c['baths'], -2.0, 2.0))
+            else:
+                baths_mult = 1.0
+
+            # 5. Coastline + tsunami/harbour enclave + smooth arterial road decay
+            loc_mult = math.exp((s['coast_adj'] - c['coast_adj']) + (s['road_adj'] - c['road_adj']))
+
+            # 6. Orthogonal unabsorbed mortgage-rate shock (^0.35)
+            rate_mult = (shock_when / rate_shock_at(c['date'])) ** 0.35
+
+            adj_p = c['price'] * time_mult * zip_mult * size_mult * age_mult * baths_mult * loc_mult * rate_mult
+            if adj_p <= 0:
+                continue
+
+            # Cauchy (Student-t, nu=1) kernel distance u and weight w = 1 / (1 + 0.5 * u^2)
+            built_u = (abs(s['built'] - c['built']) / 15.0) if (s['built'] and c['built']) else 0.0
+            coast_u = (abs(s['coast_mi'] - c['coast_mi']) / 0.30) if min(s['coast_mi'], c['coast_mi']) < 2.5 else 0.0
+            tsu_u = 2.5 if s['tsu'] != c['tsu'] else 0.0
+            hoa_u = 1.2 if s['hoa_flag'] != c['hoa_flag'] else 0.0
+            u2 = (
+                (d / 0.32) ** 2
+                + (math.log(r_sqft) / 0.16) ** 2
+                + (math.log(lr) / 0.32) ** 2
+                + (age / 500.0) ** 2
+                + tsu_u ** 2
+                + hoa_u ** 2
+                + built_u ** 2
+                + coast_u ** 2
+                + (1.0 if not same_type else 0.0) ** 2
+            )
+            w = 1.0 / (1.0 + 0.5 * u2)
+            out.append((u2, w, math.log(adj_p), adj_p, d, abs(math.log(r_sqft)), same_type, c))
+        return out
+
+    # Tier 1: same type, <= 1.25 mi, 0.65-1.55x sqft
+    cands = build_cands(1.25, 0.65, 1.55, allow_cross=False)
+    tier = 1
+    if len(cands) < 6:
+        # Tier 2: <= 2.25 mi, wider size, allow TH <-> SFR cross-type bridge
+        cands = build_cands(2.25, 0.55, 1.85, allow_cross=True)
+        tier = 2
+    if len(cands) < 3:
+        return None
+
+    cands.sort(key=lambda t: t[0])
+    use = cands[:14]
+
+    ws = [t[1] for t in use]
+    lps = [t[2] for t in use]
+
+    # 1-step Tukey-biweight trimming in log-price space
+    mu0 = weighted_quantile(lps, ws, 0.5)
+    abs_res = [abs(lp - mu0) for lp in lps]
+    mad = weighted_quantile(abs_res, ws, 0.5)
+    scale = max(0.06, 1.4826 * mad)
+
+    final_ws = []
+    for w, lp in zip(ws, lps):
+        z = (lp - mu0) / (4.685 * scale)
+        tb = ((1.0 - z * z) ** 2) if abs(z) < 1.0 else 0.0
+        final_ws.append(w * tb)
+
+    w_sum = sum(final_ws)
+    if w_sum <= 1e-12:
+        final_ws = ws
+        w_sum = sum(final_ws)
+
+    log_est = sum(w * lp for w, lp in zip(final_ws, lps)) / w_sum
+    raw_est = math.exp(log_est)
+    rmult = realization_mult_at(when) if apply_realization else 1.0
+    est = raw_est * rmult
+
+    # 75th-percentile ceiling estimate (upper-tier remodeled comp ceiling)
+    log_ceil = weighted_quantile(lps, final_ws, 0.75)
+    ceil_est = (math.exp(log_ceil) * rmult) if log_ceil is not None else est * 1.08
+
+    # Home-specific calibrated uncertainty sigma
+    w_sq_sum = sum(w * w for w in final_ws)
+    n_eff = (w_sum * w_sum / w_sq_sum) if w_sq_sum > 0 else 1.0
+    var_disp = sum(w * ((lp - log_est) ** 2) for w, lp in zip(final_ws, lps)) / w_sum
+    s_disp = math.sqrt(max(0.0, var_disp))
+    d_bar = sum(w * t[4] for w, t in zip(final_ws, use)) / w_sum
+    size_bar = sum(w * t[5] for w, t in zip(final_ws, use)) / w_sum
+    same_share = sum(w * (1.0 if t[6] else 0.0) for w, t in zip(final_ws, use)) / w_sum
+    cross_type = (same_share < 0.70)
+
+    # Calibrated home-specific log-error scale sigma
+    sigma = math.sqrt(
+        0.072 ** 2
+        + (0.58 * s_disp) ** 2
+        + (0.045 * d_bar) ** 2
+        + (0.14 * size_bar) ** 2
+        + (0.12 ** 2) / max(n_eff, 1.5)
+        + (0.045 ** 2 if cross_type else 0.0)
+    )
+    sigma = clip(sigma, 0.080, 0.300)
+
+    if cross_type or sigma > 0.155:
+        conf = 'low'
+    elif sigma <= 0.122:
+        conf = 'high'
+    else:
+        conf = 'medium'
+
+    miss_pct = round(100.0 * 0.6745 * sigma, 1)
+    est_low = round(est * math.exp(-sigma), -3)
+    est_high = round(est * math.exp(sigma), -3)
+
+    # Weighted average lock rate of comps used
+    comp_rate = round(
+        sum(w * pmms_at(t[7]['date'] - timedelta(days=35)) for w, t in zip(final_ws, use)) / w_sum,
+        2,
+    ) if PMMS_DATES else round(RATE_NOW, 2)
+
+    q1 = weighted_quantile(lps, final_ws, 0.25)
+    q3 = weighted_quantile(lps, final_ws, 0.75)
+    spread = (math.exp(q3) - math.exp(q1)) / raw_est if (q1 is not None and q3 is not None) else 0.0
+
+    # Top 3 highest-weight comps for display
+    top_comps = sorted(zip(final_ws, use), key=lambda p: p[0], reverse=True)[:3]
+    comps_str = '; '.join(
+        f"{t[7]['addr']} ${t[7]['price']/1e6:.2f}M {t[7]['date']:%b %Y}"
+        for _, t in top_comps
+    )
+
+    return {
+        'value': est,
+        'raw_value': raw_est,
+        'ceiling': ceil_est,
+        'sigma': sigma,
+        'miss_pct': miss_pct,
+        'low': est_low,
+        'high': est_high,
+        'n': len(use),
+        'n_eff': round(n_eff, 1),
+        'spread': spread,
+        'conf': conf,
+        'cross_type': cross_type,
+        'tier': tier,
+        'comp_rate': comp_rate,
+        'comps': comps_str,
+    }
+
+
+# ---------- Out-of-sample backtest: each sold home priced from earlier sales only ----------
+def run_backtest(mode, label, pool=None, road=True):
+    pool = sold if pool is None else pool
+    ordered = sorted(pool, key=lambda h: h['date']) if mode == 'v4' else pool
+    if mode == 'v4':
+        REALIZATION_DATES.clear()
+        REALIZATION_RATIOS.clear()
+    errs, rows = [], []
+    for s in ordered:
+        if s['type'] == 'OTHER':
+            continue
+        if mode == 'v4':
+            v = value(s, pool, s['date'], apply_realization=True)
+            if v:
+                REALIZATION_DATES.append(s['date'])
+                REALIZATION_RATIOS.append(s['price'] / v['raw_value'])
+        else:
+            v = value_legacy(s, pool, s['date'], method=mode, road=road)
+        if not v:
+            continue
+        e = (v['value'] - s['price']) / s['price'] * 100.0
         errs.append(e)
-        if method == 'v2' and road:
-            rows.append({'address': s['addr'], 'city': s['city'], 'type': 'House' if s['type'] == 'SFR' else 'Townhouse',
-                         'sqft': s['sqft'], 'sold_price': s['price'], 'sale_date': s['date'].isoformat(),
-                         'estimate': round(v['value'], -3), 'error_pct': round(e, 1), 'confidence': v['conf'], 'comps_used': v['n'],
-                         **{'t_' + k: x for k, x in s['tags'].items()}})
+        if mode == 'v4':
+            rows.append({
+                'address': s['addr'],
+                'city': s['city'],
+                'type': 'House' if s['type'] == 'SFR' else 'Townhouse',
+                'sqft': s['sqft'],
+                'sold_price': s['price'],
+                'sale_date': s['date'].isoformat(),
+                'estimate': round(v['value'], -3),
+                'error_pct': round(e, 1),
+                'sigma': round(v['sigma'], 4),
+                'miss_pct': v['miss_pct'],
+                'confidence': v['conf'],
+                'comps_used': v['n'],
+                **{'t_' + k: x for k, x in s['tags'].items()},
+            })
     a = [abs(x) for x in errs]
-    m = {'method': label, 'homes_priced': len(a), 'of': sum(1 for s in sold if s['type'] != 'OTHER'),
-         'median_error_pct': round(st.median(a), 1),
-         'within_5_pct': round(100 * sum(x <= 5 for x in a) / len(a)),
-         'within_10_pct': round(100 * sum(x <= 10 for x in a) / len(a)),
-         'bias_pct': round(st.median(errs), 1)}
+    m = {
+        'method': label,
+        'homes_priced': len(a),
+        'of': sum(1 for s in pool if s['type'] != 'OTHER'),
+        'median_error_pct': round(st.median(a), 2) if a else None,
+        'within_5_pct': round(100 * sum(x <= 5 for x in a) / len(a)) if a else 0,
+        'within_10_pct': round(100 * sum(x <= 10 for x in a) / len(a)) if a else 0,
+        'bias_pct': round(st.median(errs), 2) if errs else None,
+    }
     return m, rows
 
-m_spec, _ = test('spec', 'Spec as first written: same ZIP, price per sq ft')
-m_v2a, _ = test('v2', 'Nearest similar sales, adjusted for size and month', road=False)
-m_v2, test_rows = test('v2', 'Nearest similar sales, adjusted for size and month (the grader now)')
+
+m_spec, _ = run_backtest('spec', 'Spec as first written: same ZIP, price per sq ft')
+m_v2, _ = run_backtest('v2', 'v2: Nearest similar sales, adjusted for size and month')
+m_v4, test_rows = run_backtest('v4', 'v4: Cauchy spatial kernel + causal hedonics (the grader now)')
+
 by_conf = {}
 for c in ('high', 'medium', 'low'):
     a = [abs(t['error_pct']) for t in test_rows if t['confidence'] == c]
-    if a: by_conf[c] = {'confidence': c, 'homes': len(a), 'median_error_pct': round(st.median(a), 1),
-                        'within_10_pct': round(100 * sum(x <= 10 for x in a) / len(a))}
+    if a:
+        by_conf[c] = {
+            'confidence': c,
+            'homes': len(a),
+            'median_error_pct': round(st.median(a), 2),
+            'within_10_pct': round(100 * sum(x <= 10 for x in a) / len(a)),
+        }
 
-# ---------- the score ----------
-RATE, DOWN = 0.06, 0.20
-def monthly(price, hoa):
-    r = RATE / 12; n = 360
-    return price * (1 - DOWN) * r / (1 - (1 + r) ** -n) + price * 0.011 / 12 + 200 + (hoa or 0)
 
+# ---------- Monthly cost & rate helpers ----------
+DOWN = 0.20
+CA_TAX_RATE = 0.0115
+HOME_INS_MO = 150.0
+
+
+def calc_monthly(price, rate_pct, hoa=0, flood_ins_mo=0):
+    if not price or price <= 0:
+        return 0.0
+    loan = price * (1.0 - DOWN)
+    pi = loan * pmt_factor(rate_pct)
+    tax = price * CA_TAX_RATE / 12.0
+    return pi + tax + HOME_INS_MO + (hoa or 0.0) + (flood_ins_mo or 0.0)
+
+
+def solve_breakeven_rate(price, total_rent, hoa=0, flood_ins_mo=0):
+    """Annual mortgage rate (%) where monthly ownership cost equals total monthly rent."""
+    if not price or price <= 0 or not total_rent or total_rent <= 0:
+        return None
+    if calc_monthly(price, 1.0, hoa, flood_ins_mo) > total_rent:
+        return None
+    if calc_monthly(price, 12.0, hoa, flood_ins_mo) <= total_rent:
+        return 12.0
+    lo, hi = 1.0, 12.0
+    for _ in range(28):
+        mid = 0.5 * (lo + hi)
+        if calc_monthly(price, mid, hoa, flood_ins_mo) <= total_rent:
+            lo = mid
+        else:
+            hi = mid
+    return round(lo, 1)
+
+
+# ---------- Six checks (all plain-English explanations) ----------
 def part_price(ask, v):
-    if not v: return None, 'Fewer than 3 similar sales within a mile: no estimate'
-    x = (v['value'] - ask) / v['value'] * 100
-    s = 60 + 3 * x if x >= 0 else 60 + 5 * x      # full marks only past the test's typical miss
-    return max(0, min(100, s)), f"asking {abs(x):.0f}% {'under' if x >= 0 else 'over'} similar nearby sales"
+    if not v:
+        return None, 'Too few similar nearby sales to estimate value', False
+    pct_under = (v['value'] - ask) / v['value'] * 100.0
+    raw_disc = math.log(v['value'] / ask)
+
+    # Empirical Bayes shrinkage for positive discounts against excess estimation variance
+    sigma = v['sigma']
+    B = (0.11 ** 2) / (0.11 ** 2 + max(0.0, sigma ** 2 - 0.072 ** 2))
+    if raw_disc > 0:
+        eb_disc = -0.01 + B * (raw_disc - (-0.01))
+    else:
+        eb_disc = raw_disc
+
+    x = eb_disc * 100.0
+    if x >= 0:
+        s = 60.0 + 40.0 * math.tanh(x / 10.5)
+    else:
+        s = 60.0 * (1.0 + math.tanh(x / 12.0))
+
+    too_cheap = bool(ask < v['value'] * 0.80)
+    if pct_under > 18.0 and s > 55.0:
+        taper = math.exp(-((pct_under - 18.0) / 10.0) ** 2)
+        s = 55.0 + (s - 55.0) * taper
+
+    s = clip(s, 0.0, 100.0)
+    note = f"asking {abs(pct_under):.0f}% {'under' if pct_under >= 0 else 'over'} similar nearby sales"
+    if too_cheap:
+        note += ' — unusually low price, check for hidden repairs or title issues'
+    return s, note, too_cheap
+
 
 def part_lot(h):
-    if h['type'] != 'SFR': return 15, 'Townhouse: no yard of your own'
-    if '#' in h['addr'] or (h['hoa'] and h['lot'] and h['lot'] > 15000):
-        return 15, 'Shared lot in an HOA complex: no yard of your own'
-    if not h['lot']: return None, 'Lot size not listed'
-    free = h['lot'] - h['sqft'] * 0.75
-    s = 100 if free >= 4500 else 85 if free >= 3500 else 65 if free >= 2500 else 40 if free >= 1500 else 10
-    word = 'room for a backyard ADU' if free >= 2500 else 'tight for a detached ADU' if free >= 1500 else 'no room for an ADU'
-    return s, f"{h['lot']:,.0f} sq ft lot: {word}"
+    t = h['tags']
+    footprint = t.get('footprint_sqft')
+    detached = t.get('detached_struct_sqft')
+    corner = bool(t.get('corner_lot'))
+    yard_dir = t.get('yard_dir')
+    has_pool = h.get('has_pool') is True
+
+    if h['type'] != 'SFR':
+        return 15.0, 'Townhouse: no private yard of your own', False, None
+
+    shared_bldg = bool(
+        footprint and h['lot'] and h['sqft']
+        and footprint >= 4500
+        and footprint > 1.35 * h['lot']
+        and footprint > 2.1 * h['sqft']
+    )
+    if shared_bldg:
+        return 15.0, 'Shared multi-unit building listed as a house: no private yard for a backyard unit', True, 0
+
+    if h['is_shared_hoa']:
+        return 15.0, 'Shared lot in a homeowners association complex: no private yard of your own', False, 0
+
+    if not h['lot']:
+        return None, 'Lot size not listed', False, None
+
+    if footprint is not None and 450 <= footprint <= min(0.85 * h['lot'], 1.65 * h['sqft']):
+        free = h['lot'] - footprint
+    else:
+        free = h['lot'] - 0.75 * h['sqft']
+
+    s = interp(free, [(0, 10), (1500, 40), (2500, 65), (3500, 85), (4500, 95), (6000, 100)])
+    extras = []
+    if corner:
+        s += 8.0
+        extras.append('corner lot')
+    if detached is not None and detached >= 220:
+        s += 6.0
+        extras.append(f'detached {detached:,} sq ft structure')
+    if yard_dir in ('S', 'SW', 'W', 'SE'):
+        s += 2.0
+        extras.append('sunny backyard')
+    if has_pool:
+        s -= 8.0
+        extras.append('pool takes up yard space')
+
+    s = clip(s, 0.0, 100.0)
+    word = (
+        'room for a backyard ADU' if free >= 2500
+        else 'tight for a detached backyard ADU' if free >= 1500
+        else 'little room for a backyard ADU'
+    )
+    note = f"{h['lot']:,.0f} sq ft lot (~{max(0, round(free)):,} sq ft open yard): {word}"
+    if extras:
+        note += ' (' + ', '.join(extras) + ')'
+    return s, note, False, max(0, round(free))
+
+
+def detect_recent_flip(h):
+    """True if resold within 270 days at >= 1.20x the prior sale price."""
+    ref_date = parse_date(h.get('listed_date')) or TODAY
+    candidates = []
+    if h.get('last_sale_date_obj') and h.get('last_sale_price'):
+        candidates.append((h['last_sale_date_obj'], h['last_sale_price']))
+    for prev in SOLD_BY_ADDR.get(h['addr_key'], []):
+        candidates.append((prev['date'], prev['price']))
+    for sd, sp in candidates:
+        if not sp or sp < 150000:
+            continue
+        days_since = (ref_date - sd).days
+        if 0 <= days_since <= 270 and h['price'] >= 1.20 * sp:
+            return True
+    return False
+
 
 def part_bones(h):
     b = h['built']
-    if not b: return None, 'Year built not listed'
-    s = 85 if b >= 2000 else 75 if b >= 1980 else 62 if b >= 1960 else 50
-    note = f'built {b:.0f}' + (' (test for lead and asbestos)' if b < 1978 else '')
-    if h['beds'] and h['baths'] and h['baths'] < h['beds'] / 2:
-        s -= 8; note += f", {h['baths']:g} bath for {h['beds']:.0f} beds"
-    return s, note
+    recent_flip = detect_recent_flip(h)
+    if not b:
+        return None, 'Year built not listed', recent_flip
+    s = interp(b, [(1940, 46), (1960, 62), (1980, 75), (2000, 85), (2025, 92)])
+    note = f'built {b:.0f}' + (' (test for lead paint and asbestos)' if b < 1978 else '')
+    if h['beds'] and h['baths'] and h['baths'] < h['beds'] / 2.0:
+        s -= 8.0
+        note += f", {h['baths']:g} bath for {h['beds']:.0f} beds"
+    if recent_flip:
+        s -= 12.0
+        note += ', recent quick-flip resale (check permits and workmanship)'
+    return clip(s, 0.0, 100.0), note, recent_flip
 
-def part_resale(h):
-    s = 80 if h['type'] == 'SFR' else 55; n = 'house' if h['type'] == 'SFR' else 'townhouse'
-    if h['type'] == 'SFR' and h['hoa'] and h['hoa'] >= 150: s -= 10; n += f" in an HOA (${h['hoa']:.0f}/mo)"
-    b = h['beds']
-    if b and 3 <= b <= 4: s += 10; n += f', {b:.0f} beds'
-    elif b and b >= 6: s -= 15; n += f', {b:.0f} beds (fewer buyers)'
-    elif b and b <= 2: s -= 10; n += f', {b:.0f} beds'
-    return max(0, min(100, s)), n
 
 def part_hazards(h):
     t = h['tags']
-    if not t: return None, 'Not on the hazard maps'
-    s, notes, flags = 100, [], []
+    if not t:
+        return None, 'Not on the hazard maps', [], []
+    s, notes, flags = 100.0, [], []
     lvl = t.get('flood_level')
-    if lvl == 4: s -= 70; notes.append(t['flood']); flags.append('coastal flood zone')
-    elif lvl == 3: s -= 50; notes.append(t['flood']); flags.append('flood insurance required')
-    elif lvl == 2: notes.append(t['flood'])   # no insurance requirement; no price effect measured
-    if t.get('tsunami'): s -= 25; notes.append('in the tsunami evacuation area'); flags.append('tsunami evacuation area')
+    if lvl == 4:
+        s -= 70.0
+        notes.append('coastal flood zone: flood insurance required with a mortgage')
+        flags.append('coastal flood zone')
+    elif lvl == 3:
+        s -= 50.0
+        notes.append('mandatory flood-insurance zone')
+        flags.append('flood insurance required')
+    elif lvl == 2:
+        notes.append('lower flood risk (flood insurance not required)')
+
+    if t.get('tsunami'):
+        s -= 25.0
+        notes.append('in the tsunami evacuation area')
+        flags.append('tsunami evacuation area')
+
+    aw = t.get('active_well_ft')
     w = t.get('well_ft')
-    if w is not None and w <= 100:
-        s -= 50; notes.append(f"{t['well_status'].lower()} oil well {w} ft away: may sit on the lot"); flags.append(f'oil well {w} ft away')
+    if aw is not None and aw <= 300:
+        s -= 55.0
+        notes.append(f'unplugged oil well {aw} ft away')
+        flags.append(f'unplugged oil well {aw} ft away')
+    elif aw is not None and aw <= 600:
+        s -= 25.0
+        notes.append(f'unplugged oil well {aw} ft away')
+        flags.append(f'unplugged oil well {aw} ft away')
+    elif w is not None and w <= 100:
+        s -= 45.0
+        notes.append(f'plugged oil well {w} ft away: may sit on the lot')
+        flags.append(f'plugged oil well {w} ft away')
+    elif w is not None and w <= 200:
+        s -= 20.0
+        notes.append(f'plugged oil well {w} ft away')
+        flags.append(f'plugged oil well {w} ft away')
     elif w is not None and w <= 300:
-        s -= 15; notes.append(f"{t['well_status'].lower()} oil well {w} ft away")
-    if t.get('liquefaction'): notes.append('soft-ground quake zone (as are 88% of homes here)')
-    short = [n for n in notes if not n.startswith(('FEMA zone X', 'soft-ground'))]
-    return max(0, s), '; '.join(notes) or 'no flood, tsunami or oil-well flags', flags, short
+        s -= 10.0
+        notes.append(f'plugged oil well {w} ft away')
+
+    if t.get('liquefaction'):
+        notes.append('soft-ground earthquake zone (as are 88% of local homes)')
+
+    short = [n for n in notes if not n.startswith(('lower flood risk', 'soft-ground'))]
+    return max(0.0, s), '; '.join(notes) or 'no flood, tsunami, or oil-well flags', flags, short
+
 
 def part_road(h):
     t = h['tags']
-    if 'busy_ft' not in t: return None, 'No road data', []
-    s, notes, flags = 100, [], []
-    b, f = t['busy_ft'], t['freeway_ft']
-    if b <= 150: s = 40; notes.append(f"on or backing onto {t['busy_name'] or 'a major road'} ({b} ft)"); flags.append('busy road')
-    elif b <= BUSY_FT: s = 70; notes.append(f"{b} ft from {t['busy_name'] or 'a major road'}")
-    if f <= 500: s = min(s, 50); notes.append(f"{f} ft from the {t['freeway_name'] or 'freeway'}: air-quality guidance says avoid within 500 ft"); flags.append('next to a freeway')
-    elif f <= 1000: s -= 10; notes.append(f"{f} ft from the {t['freeway_name'] or 'freeway'}")
-    return max(0, s), '; '.join(notes) or 'quiet street, away from major roads and freeways', flags, notes
+    if t.get('busy_ft') is None:
+        return None, 'No street data', [], []
+    s, notes, flags = 100.0, [], []
+    b = t['busy_ft']
+    f = t.get('freeway_ft')
+    p = t.get('hv_power_ft')
+    r = t.get('rail_ft')
 
-W = {'price': .30, 'lot': .20, 'bones': .15, 'hazards': .10, 'road': .10, 'resale': .10}
-LADDER = [(85, 'Excellent'), (70, 'Good'), (55, 'Fair'), (40, 'Weak'), (0, 'Avoid')]
-city_dom = {}
+    bname = t.get('busy_name') or 'a major road'
+    if b <= 150:
+        s = min(s, 40.0)
+        notes.append(f'right on or backing onto {bname} ({b} ft)')
+        flags.append('busy road')
+    elif b <= 300:
+        s = min(s, 40.0 + (b - 150.0) * 35.0 / 150.0)
+        notes.append(f'{b} ft from {bname}')
+    elif b <= 450:
+        s -= 10.0 * (450.0 - b) / 150.0
+
+    fname = t.get('freeway_name') or 'a freeway'
+    if f is not None:
+        if f <= 150:
+            s = min(s, 25.0)
+            notes.append(f'{f} ft from {fname} (heavy noise and exhaust)')
+            flags.append('next to a freeway')
+        elif f <= 500:
+            s = min(s, 45.0)
+            notes.append(f'{f} ft from {fname}: air-quality guidance says avoid within 500 ft')
+            flags.append('next to a freeway')
+        elif f <= 800:
+            s -= 18.0
+            notes.append(f'{f} ft from {fname}')
+            flags.append('near a freeway')
+        elif f <= 1000:
+            s -= 10.0
+            notes.append(f'{f} ft from {fname}')
+
+    if p is not None:
+        if p <= 100:
+            s = min(s, 30.0)
+            notes.append(f'{p} ft from high-voltage power towers')
+            flags.append('high-voltage power lines')
+        elif p <= 150:
+            s = min(s, 55.0)
+            notes.append(f'{p} ft from high-voltage power towers')
+            flags.append('high-voltage power lines')
+        elif p <= 250:
+            s -= 12.0
+            notes.append(f'{p} ft from high-voltage power lines')
+
+    if r is not None:
+        if r <= 100:
+            s = min(s, 30.0)
+            notes.append(f'{r} ft from freight train tracks')
+            flags.append('freight train tracks')
+        elif r <= 200:
+            s = min(s, 55.0)
+            notes.append(f'{r} ft from freight train tracks')
+            flags.append('freight train tracks')
+        elif r <= 350:
+            s -= 12.0
+            notes.append(f'{r} ft from freight train tracks')
+
+    if t.get('cul_de_sac') and not flags:
+        s = min(100.0, s + 5.0)
+        notes.append('quiet dead-end street (cul-de-sac)')
+
+    return clip(s, 0.0, 100.0), '; '.join(notes) or 'quiet street, away from busy roads and freeways', flags, notes
+
+
+def part_resale(h):
+    t = h['tags']
+    s = 80.0 if h['type'] == 'SFR' else 55.0
+    n = 'house' if h['type'] == 'SFR' else 'townhouse'
+    if h['type'] == 'SFR' and h['hoa']:
+        if h['hoa'] >= 150:
+            s -= 10.0
+            n += f" with HOA (${h['hoa']:.0f}/mo)"
+        elif h['hoa'] >= 75:
+            s -= 5.0
+            n += f" with HOA (${h['hoa']:.0f}/mo)"
+    b = h['beds']
+    if b and 3 <= b <= 4:
+        s += 10.0
+        n += f', {b:.0f} beds'
+    elif b and b >= 6:
+        s -= 15.0
+        n += f', {b:.0f} beds (fewer buyers)'
+    elif b and b <= 2:
+        s -= 10.0
+        n += f', {b:.0f} beds'
+
+    sf = t.get('school_ft')
+    if sf is not None:
+        if 400 <= sf <= 2640:
+            s += 4.0
+            sname = t.get('school_name') or 'a public school'
+            n += f', walkable to {sname} ({sf / 5280.0:.1f} mi)'
+        elif sf < 400:
+            s -= 2.0
+            n += ', right next to a school (drop-off traffic)'
+    return clip(s, 0.0, 100.0), n
+
+
+# ---------- Safety caps (post-sum) ----------
+def apply_safety_caps(h, v, raw_score, shared_building):
+    """Apply realtor deal-breaker safety caps. Returns (capped_score, cap_reason)."""
+    t = h['tags']
+    caps = []
+    major_flags = 0
+
+    if v and h['price'] > v['value'] * 1.15:
+        caps.append((39, 'asking more than 15% over similar nearby sales'))
+
+    lvl = t.get('flood_level')
+    if lvl == 4:
+        caps.append((54, 'in a coastal flood-insurance zone'))
+        major_flags += 1
+    elif lvl == 3:
+        under_pct = ((v['value'] - h['price']) / v['value']) if v else 0.0
+        caps.append((68 if under_pct < 0.10 else 74, 'in a mandatory flood-insurance zone'))
+        major_flags += 1
+
+    aw = t.get('active_well_ft')
+    w = t.get('well_ft')
+    if aw is not None and aw <= 300:
+        caps.append((64, f'within {aw} ft of an unplugged oil well'))
+        major_flags += 1
+    elif aw is not None and aw <= 600:
+        caps.append((79, f'within {aw} ft of an unplugged oil well'))
+        major_flags += 1
+    elif w is not None and w <= 100:
+        caps.append((68, f'within {w} ft of a plugged oil well'))
+        major_flags += 1
+    elif w is not None and w <= 200:
+        caps.append((82, f'within {w} ft of a plugged oil well'))
+
+    p = t.get('hv_power_ft')
+    if p is not None and p <= 100:
+        caps.append((54, f'within {p} ft of high-voltage power towers'))
+        major_flags += 1
+    elif p is not None and p <= 150:
+        caps.append((79, f'within {p} ft of high-voltage power towers'))
+        major_flags += 1
+
+    r = t.get('rail_ft')
+    if r is not None and r <= 100:
+        caps.append((54, f'within {r} ft of freight train tracks'))
+        major_flags += 1
+    elif r is not None and r <= 200:
+        caps.append((76, f'within {r} ft of freight train tracks'))
+        major_flags += 1
+
+    f = t.get('freeway_ft')
+    if f is not None and f <= 150:
+        caps.append((54, f'within {f} ft of a freeway'))
+        major_flags += 1
+    elif f is not None and f <= 500:
+        caps.append((68, f'within {f} ft of a freeway'))
+        major_flags += 1
+    elif f is not None and f <= 800:
+        caps.append((82, f'within {f} ft of a freeway'))
+
+    b = t.get('busy_ft')
+    if b is not None and b <= 150:
+        caps.append((78, f'right on a busy multi-lane road ({b} ft away)'))
+        major_flags += 1
+
+    if shared_building:
+        caps.append((78, 'in a shared multi-unit building listed as a house'))
+        major_flags += 1
+
+    if major_flags >= 2:
+        caps.append((62, 'with 2 or more major location or safety flags'))
+
+    if not caps:
+        return raw_score, None
+
+    best_cap, best_reason = min(caps, key=lambda x: x[0])
+    if best_cap < raw_score:
+        return best_cap, best_reason
+    return raw_score, None
+
+
+# ---------- Log-logistic DOM survival percentile by (city, price_tier) ----------
+city_prices = {}
 for h in active:
-    if h['dom'] is not None: city_dom.setdefault(h['city'], []).append(h['dom'])
-city_dom = {k: st.median(v) for k, v in city_dom.items()}
+    if h['price'] and h['city']:
+        city_prices.setdefault(h['city'], []).append(h['price'])
+city_med_price = {c: st.median(v) for c, v in city_prices.items()}
 
-def own_lot(h): return h['type'] == 'SFR' and h['lot'] and '#' not in h['addr'] and not (h['hoa'] and h['lot'] > 15000)
-# typical asking price per sq ft of house and of lot, among houses for sale in the same city (shown, not scored)
+dom_buckets = {}
+city_dom_all = {}
+all_doms = []
+for h in active:
+    if h['dom'] is None or h['dom'] < 0:
+        continue
+    all_doms.append(h['dom'])
+    city_dom_all.setdefault(h['city'], []).append(h['dom'])
+    tier = 'high' if (h['price'] or 0) >= city_med_price.get(h['city'], 0) else 'low'
+    dom_buckets.setdefault((h['city'], tier), []).append(h['dom'])
+
+GLOBAL_DOM_MED = max(14.0, st.median(all_doms)) if all_doms else 28.0
+
+
+def dom_stale_pct(h):
+    """Log-logistic days-on-market survival percentile in (0, 1) by (city, price_tier)."""
+    if h['dom'] is None:
+        return 0.35
+    tier = 'high' if (h['price'] or 0) >= city_med_price.get(h['city'], 0) else 'low'
+    bucket = dom_buckets.get((h['city'], tier), [])
+    if len(bucket) < 8:
+        bucket = city_dom_all.get(h['city'], [])
+    m = max(14.0, st.median(bucket)) if len(bucket) >= 5 else GLOBAL_DOM_MED
+    beta = 1.65
+    d = max(1.0, float(h['dom']))
+    return 1.0 / (1.0 + (m / d) ** beta)
+
+
+# ---------- Weights, city $/sqft benchmarks, and active grading ----------
+W = {'price': 0.35, 'lot': 0.20, 'bones': 0.15, 'hazards': 0.10, 'road': 0.10, 'resale': 0.10}
+LADDER = [(85, 'Excellent'), (70, 'Good'), (55, 'Fair'), (40, 'Weak'), (0, 'Avoid')]
+
+
+def own_lot(h):
+    return h['type'] == 'SFR' and bool(h['lot']) and not h['is_shared_hoa']
+
+
 city_pp = {}
 for h in active:
     if own_lot(h) and h['sqft'] and h['price']:
         city_pp.setdefault(h['city'], []).append((h['price'] / h['sqft'], h['price'] / h['lot']))
 city_pp = {c: (st.median(a for a, _ in v), st.median(b for _, b in v)) for c, v in city_pp.items() if len(v) >= 5}
 
+
 graded = []
 for h in active:
-    if h['type'] == 'OTHER' or not h['sqft']: continue
+    if h['type'] == 'OTHER' or not h['sqft'] or not h['price']:
+        continue
+    t = h['tags']
     v = value(h, sold, TODAY)
-    parts = {'price': part_price(h['price'], v), 'lot': part_lot(h), 'bones': part_bones(h),
-             'hazards': part_hazards(h)[:2], 'road': part_road(h)[:2], 'resale': part_resale(h)}
-    ph, pr = part_hazards(h), part_road(h)
+
+    p_price_val, why_price, too_cheap = part_price(h['price'], v)
+    p_lot_val, why_lot, shared_building, free_yard = part_lot(h)
+    p_bones_val, why_bones, recent_flip = part_bones(h)
+    ph = part_hazards(h)
+    pr = part_road(h)
+    p_resale_val, why_resale = part_resale(h)
+
+    parts = {
+        'price': (p_price_val, why_price),
+        'lot': (p_lot_val, why_lot),
+        'bones': (p_bones_val, why_bones),
+        'hazards': ph[:2],
+        'road': pr[:2],
+        'resale': (p_resale_val, why_resale),
+    }
     flags = (ph[2] if len(ph) > 2 else []) + (pr[2] if len(pr) > 2 else [])
+    if shared_building:
+        flags.append('shared multi-unit building')
+    if recent_flip:
+        flags.append('recent quick flip')
     extra = (ph[3] if len(ph) > 3 else []) + (pr[3] if len(pr) > 3 else [])
-    too_cheap = bool(v and h['price'] < v['value'] * 0.80)
-    if too_cheap: parts['price'] = (60, parts['price'][1] + ': too cheap to trust, find out why')
+
     have = {k: p for k, p in parts.items() if p[0] is not None}
-    if v:   # found by testing: a score that never checked the price is not a deal score
-        score = sum(W[k] * p[0] for k, p in have.items()) / sum(W[k] for k in have)
-        if h['price'] > v['value'] * 1.15: score = min(score, 39)
-        score = round(score)
+    if v:
+        raw_score = round(sum(W[k] * p[0] for k, p in have.items()) / sum(W[k] for k in have))
+        score, cap_reason = apply_safety_caps(h, v, raw_score, shared_building)
     else:
-        score = None
-    # offer: the guide's rule, 2% under value, 2% more if it has sat twice the area's usual time
-    slow = h['dom'] is not None and h['city'] in city_dom and h['dom'] > 2 * city_dom[h['city']]
-    offer = round(min(v['value'], h['price']) * (1 - 0.02 - (0.02 if slow else 0)), -3) if v else None
-    row = {'id': h['id'], 'address': h['addr'], 'city': h['city'], 'zip': h['zip'],
-           'type': 'House' if h['type'] == 'SFR' else 'Townhouse', 'beds': h['beds'], 'baths': h['baths'],
-           'sqft': h['sqft'], 'lot': h['lot'], 'built': h['built'], 'hoa': h['hoa'],
-           'asking': h['price'], 'days_listed': h['dom'], 'url': h['url'], 'source': h['source'],
-           'lat': h['lat'], 'lon': h['lon'],
-           'estimate': round(v['value'], -3) if v else None, 'estimate_confidence': v['conf'] if v else 'none',
-           'comps_used': v['n'] if v else 0, 'comps': v['comps'] if v else None,
-           'offer': offer, 'walk_away': round(v['value'] * 1.02, -3) if v else None,
-           'score': score, 'label': next(l for t, l in LADDER if score >= t) if score is not None else 'No score yet', 'too_cheap': too_cheap,
-           'checks_with_data': len(have), 'checks_total': len(parts), 'flags': ', '.join(flags) or None,
-           'busy_ft': h['tags'].get('busy_ft'), 'freeway_ft': h['tags'].get('freeway_ft'), 'well_ft': h['tags'].get('well_ft'),
-           'flood': h['tags'].get('flood'),
-           'per_sqft': round(h['price'] / h['sqft']) if h['sqft'] else None,
-           'per_lot_sqft': round(h['price'] / h['lot']) if own_lot(h) else None,
-           'per_sqft_vs_city': round(100 * (h['price'] / h['sqft'] / city_pp[h['city']][0] - 1)) if h['city'] in city_pp and h['type'] == 'SFR' else None,
-           'per_lot_vs_city': round(100 * (h['price'] / h['lot'] / city_pp[h['city']][1] - 1)) if h['city'] in city_pp and own_lot(h) else None, 'tsunami': h['tags'].get('tsunami'), 'monthly': round(monthly(h['price'], h['hoa']), -1)}
+        raw_score, score, cap_reason = None, None, None
+
+    # Flood insurance & monthly costs
+    lvl = t.get('flood_level')
+    flood_ins_mo = 450 if lvl == 4 else (250 if lvl == 3 else 0)
+    monthly_now = round(calc_monthly(h['price'], RATE_NOW, h['hoa'], flood_ins_mo), -1)
+    monthly_low_rate = round(calc_monthly(h['price'], RATE_LOW, h['hoa'], flood_ins_mo), -1)
+
+    # Bargaining, offer price, 2-point seller loan-rate credit, Prop 13
+    stale_pct = dom_stale_pct(h)
+    comp_rate = v['comp_rate'] if v else round(pmms_avg(TODAY, 13), 2)
+    if v:
+        anchor = min(h['price'], v['value'])
+        disc_pct = 1.5 + 4.0 * stale_pct
+        if h['price_cuts'] >= 1:
+            disc_pct += 1.0
+        if h['price'] > v['value'] * 1.03:
+            disc_pct += 1.0
+        if RATE_NOW >= 6.50:
+            disc_pct += 1.0
+        disc_pct = clip(disc_pct, 1.5, 8.5)
+        offer = round(anchor * (1.0 - disc_pct / 100.0), -3)
+        offer_discount_pct = round(max(0.0, (h['price'] - offer) / h['price'] * 100.0), 1)
+        walk_away = round(v['value'] * 1.02, -3)
+        monthly_offer = round(calc_monthly(offer, RATE_NOW, h['hoa'], flood_ins_mo), -1)
+        ceiling_estimate = round(v['ceiling'], -3)
+        net_flip_headroom = round(0.93 * ceiling_estimate - offer, -3)
+        flip_headroom_pct = round((ceiling_estimate - offer) / offer * 100.0, 1) if offer > 0 else None
+    else:
+        offer = offer_discount_pct = walk_away = monthly_offer = None
+        ceiling_estimate = net_flip_headroom = flip_headroom_pct = None
+
+    dom = h['dom']
+    over_pct = ((h['price'] - v['value']) / v['value']) if v else 0.0
+    if stale_pct >= 0.65 or (dom is not None and dom >= 45) or over_pct >= 0.05 or h['price_cuts'] >= 2:
+        bargain_leverage = 'strong'
+    elif stale_pct >= 0.35 or (dom is not None and dom >= 21) or over_pct >= 0.01 or h['price_cuts'] >= 1:
+        bargain_leverage = 'moderate'
+    else:
+        bargain_leverage = 'tight'
+
+    base_price = offer or h['price']
+    buydown_credit = round(base_price * (1.0 - DOWN) * 0.02, -2)
+    buydown_rate = round(max(4.25, RATE_NOW - 0.50), 2)
+    monthly_buydown = round(calc_monthly(base_price, buydown_rate, h['hoa'], flood_ins_mo), -1)
+
+    if offer is not None:
+        buy_now_refi_win_mo = round(max(0.0, monthly_offer - calc_monthly(offer, RATE_LOW, h['hoa'], flood_ins_mo)), -1)
+        prop13_annual_save = round(max(0.0, (h['price'] - offer) * CA_TAX_RATE))
+    else:
+        buy_now_refi_win_mo = round(max(0.0, monthly_now - monthly_low_rate), -1)
+        prop13_annual_save = None
+
+    # Plain-English bargain note (no jargon)
+    dom_str = f'Listed {int(dom)} days' if dom is not None else 'On the market now'
+    if bargain_leverage == 'strong':
+        if offer is not None:
+            bargain_note = (
+                f"{dom_str} — strong room to offer ${offer:,.0f} or ask the seller to put "
+                f"${buydown_credit:,.0f} toward lowering your loan rate to {buydown_rate:.2f}%."
+            )
+        else:
+            bargain_note = (
+                f"{dom_str} — strong room to negotiate a lower price or ask the seller to put "
+                f"${buydown_credit:,.0f} toward lowering your loan rate to {buydown_rate:.2f}%."
+            )
+    elif bargain_leverage == 'moderate':
+        bargain_note = (
+            f"{dom_str} — some room to negotiate or ask the seller to put "
+            f"${buydown_credit:,.0f} toward lowering your loan rate to {buydown_rate:.2f}%."
+        )
+    else:
+        bargain_note = (
+            f"{dom_str} — fresh or sharply priced; less room on price, so consider asking the seller "
+            f"to put ${buydown_credit:,.0f} toward lowering your loan rate to {buydown_rate:.2f}%."
+        )
+
+    # Rental & ADU economics
+    base_rent, zip_rent_growth_pct = zip_rent_base(h['zip'], h['city'])
+    if base_rent:
+        size_rent_scale = (clip(h['sqft'], 800.0, 3500.0) / 1800.0) ** 0.35
+        type_rent_scale = 1.0 if h['type'] == 'SFR' else 0.88
+        rent_house = round(base_rent * size_rent_scale * type_rent_scale / 50.0) * 50
+    else:
+        rent_house = None
+
+    detached_sqft = t.get('detached_struct_sqft')
+    adu_eligible = (
+        h['type'] == 'SFR'
+        and not shared_building
+        and not h['is_shared_hoa']
+        and free_yard is not None
+        and free_yard >= 1500
+    )
+    if adu_eligible:
+        adu_build_cost = 125000 if (detached_sqft is not None and detached_sqft >= 220) else 250000
+        rent_adu = round(((rent_house * 0.62) if rent_house else 2400.0) / 50.0) * 50
+    else:
+        adu_build_cost = None
+        rent_adu = None
+
+    ref_monthly = monthly_offer if monthly_offer is not None else monthly_now
+    if rent_house is not None and rent_adu is not None:
+        net_monthly_with_adu = round(ref_monthly - rent_house - rent_adu)
+        breakeven_rate = solve_breakeven_rate(base_price, rent_house + rent_adu, h['hoa'], flood_ins_mo)
+    elif rent_house is not None:
+        net_monthly_with_adu = None
+        breakeven_rate = solve_breakeven_rate(base_price, rent_house, h['hoa'], flood_ins_mo)
+    else:
+        net_monthly_with_adu = None
+        breakeven_rate = None
+
+    row = {
+        'id': h['id'],
+        'address': h['addr'],
+        'city': h['city'],
+        'zip': h['zip'],
+        'type': 'House' if h['type'] == 'SFR' else 'Townhouse',
+        'beds': h['beds'],
+        'baths': h['baths'],
+        'sqft': h['sqft'],
+        'lot': h['lot'],
+        'built': h['built'],
+        'hoa': h['hoa'],
+        'asking': h['price'],
+        'original_price': h['original_price'],
+        'price_cuts': h['price_cuts'],
+        'listed_date': h['listed_date'],
+        'last_sale_date': h['last_sale_date'],
+        'last_sale_price': h['last_sale_price'],
+        'has_pool': h['has_pool'],
+        'days_listed': h['dom'],
+        'url': h['url'],
+        'source': h['source'],
+        'lat': h['lat'],
+        'lon': h['lon'],
+        'estimate': round(v['value'], -3) if v else None,
+        'estimate_low': v['low'] if v else None,
+        'estimate_high': v['high'] if v else None,
+        'ceiling_estimate': ceiling_estimate,
+        'miss_pct': v['miss_pct'] if v else None,
+        'estimate_confidence': v['conf'] if v else 'none',
+        'comps_used': v['n'] if v else 0,
+        'comps': v['comps'] if v else None,
+        'offer': offer,
+        'offer_discount_pct': offer_discount_pct,
+        'walk_away': walk_away,
+        'flip_headroom_pct': flip_headroom_pct,
+        'net_flip_headroom': net_flip_headroom,
+        'raw_score': raw_score,
+        'score': score,
+        'cap_reason': cap_reason,
+        'label': next(l for th, l in LADDER if score >= th) if score is not None else 'No score yet',
+        'too_cheap': too_cheap,
+        'recent_flip': recent_flip,
+        'checks_with_data': len(have),
+        'checks_total': len(parts),
+        'flags': ', '.join(flags) or None,
+        'busy_ft': t.get('busy_ft'),
+        'freeway_ft': t.get('freeway_ft'),
+        'well_ft': t.get('well_ft'),
+        'active_well_ft': t.get('active_well_ft'),
+        'rail_ft': t.get('rail_ft'),
+        'hv_power_ft': t.get('hv_power_ft'),
+        'corner_lot': bool(t.get('corner_lot')),
+        'cul_de_sac': bool(t.get('cul_de_sac')),
+        'detached_struct_sqft': detached_sqft,
+        'shared_building': shared_building,
+        'free_yard': free_yard,
+        'flood': t.get('flood'),
+        'flood_ins_mo': flood_ins_mo,
+        'tsunami': t.get('tsunami'),
+        'per_sqft': round(h['price'] / h['sqft']) if h['sqft'] else None,
+        'per_lot_sqft': round(h['price'] / h['lot']) if own_lot(h) else None,
+        'per_sqft_vs_city': round(100 * (h['price'] / h['sqft'] / city_pp[h['city']][0] - 1)) if h['city'] in city_pp and h['type'] == 'SFR' else None,
+        'per_lot_vs_city': round(100 * (h['price'] / h['lot'] / city_pp[h['city']][1] - 1)) if h['city'] in city_pp and own_lot(h) else None,
+        'rate_now': RATE_NOW,
+        'rate_low': RATE_LOW,
+        'comp_rate': comp_rate,
+        'monthly': monthly_now,
+        'monthly_low_rate': monthly_low_rate,
+        'monthly_offer': monthly_offer,
+        'buydown_credit': buydown_credit,
+        'buydown_rate': buydown_rate,
+        'monthly_buydown': monthly_buydown,
+        'buy_now_refi_win_mo': buy_now_refi_win_mo,
+        'prop13_annual_save': prop13_annual_save,
+        'bargain_leverage': bargain_leverage,
+        'bargain_note': bargain_note,
+        'rent_house': rent_house,
+        'rent_adu': rent_adu,
+        'adu_build_cost': adu_build_cost,
+        'net_monthly_with_adu': net_monthly_with_adu,
+        'breakeven_rate': breakeven_rate,
+        'zip_rent_growth_pct': zip_rent_growth_pct,
+    }
     for k, p in parts.items():
-        row['p_' + k] = None if p[0] is None else round(p[0]); row['why_' + k] = p[1]
-    row['reasons'] = '; '.join(p[1] for k, p in parts.items() if k in ('price', 'lot', 'bones') and p[0] is not None) \
-        + ''.join('; ' + n for n in extra) \
+        row['p_' + k] = None if p[0] is None else round(p[0])
+        row['why_' + k] = p[1]
+    row['reasons'] = (
+        '; '.join(p[1] for k, p in parts.items() if k in ('price', 'lot', 'bones') and p[0] is not None)
+        + ''.join('; ' + n for n in extra)
         or 'No estimate, lot or age data'
+    )
     graded.append(row)
+
 graded.sort(key=lambda r: (r['score'] is None, -(r['score'] or 0), r['asking']))
 
+
 def meta(src):
-    return [{'label': 'grader.py', 'value': open(__file__).read(), 'type': 'code', 'lang': 'python'},
-            {'label': 'Input', 'value': src}]
-SRC = (f"Graded on {TODAY.isoformat()} from {', '.join(SOURCES) or 'local'} listings/sales "
-       f"({len(active)} active, {len(sold)} sold comps) and Zillow ZHVI single-family by ZIP. "
-       "Maps: FEMA flood zones (NFHL), California Geological Survey liquefaction and tsunami zones, "
-       "CalGEM oil and gas wells, CAL FIRE fire zones, and major roads from Overture Maps (OpenStreetMap, ODbL).")
+    return [
+        {'label': 'grader.py', 'value': open(__file__).read(), 'type': 'code', 'lang': 'python'},
+        {'label': 'Input', 'value': src},
+    ]
+
+
+SRC = (
+    f"Graded on {TODAY.isoformat()} from {', '.join(SOURCES) or 'local'} listings/sales "
+    f"({len(active)} active, {len(sold)} normal sold homes, {FILTERED_OUT_SOLD} non-market deeds filtered) "
+    "with local home-value and rent indexes, 30-year mortgage rate history, and public flood, quake, "
+    "oil-well, street, rail, power-line, and satellite building maps."
+)
 json.dump({'rows': graded, 'meta': meta(SRC)}, open(os.path.join(OUT, 'listings.json'), 'w'), indent=1)
 json.dump({'rows': test_rows, 'meta': meta(SRC)}, open(os.path.join(OUT, 'test.json'), 'w'), indent=1)
-json.dump({'rows': [m_spec, m_v2a, m_v2], 'meta': meta(SRC)}, open(os.path.join(OUT, 'methods.json'), 'w'), indent=1)
+json.dump({'rows': [m_spec, m_v2, m_v4], 'meta': meta(SRC)}, open(os.path.join(OUT, 'methods.json'), 'w'), indent=1)
 json.dump({'rows': list(by_conf.values()), 'meta': meta(SRC)}, open(os.path.join(OUT, 'confidence.json'), 'w'), indent=1)
 
-print('sold usable', len(sold), 'active', len(active), 'graded', len(graded))
-print(m_spec); print(m_v2a); print(m_v2)
-for c in by_conf.values(): print(c)
-print('with estimate', sum(1 for g in graded if g['estimate']), 'by city',
-      {c: (sum(1 for g in graded if g['city'] == c and g['estimate']), sum(1 for g in graded if g['city'] == c)) for c in set(g['city'] for g in graded)})
-from collections import Counter
+print(f'sold usable {len(sold)} (filtered {FILTERED_OUT_SOLD}) active {len(active)} graded {len(graded)}')
+print(m_spec)
+print(m_v2)
+print(m_v4)
+for c in by_conf.values():
+    print(c)
+print(
+    'with estimate', sum(1 for g in graded if g['estimate']),
+    'by city', {
+        c: (
+            sum(1 for g in graded if g['city'] == c and g['estimate']),
+            sum(1 for g in graded if g['city'] == c),
+        )
+        for c in sorted(set(g['city'] for g in graded))
+    },
+)
 print(Counter(g['label'] for g in graded))
-for g in graded[:25]:
-    print(f"{g['score'] if g['score'] is not None else '-':>3} {g['label']:<9} ${g['asking']/1e6:.2f}M est {('$%.2fM' % (g['estimate']/1e6)) if g['estimate'] else '   —  '} {g['estimate_confidence']:<6} {g['checks_with_data']}/{g['checks_total']} {g['flags'] or ''} dom {g['days_listed']} {'CHEAP?' if g['too_cheap'] else ''} {g['address']}, {g['city']} | {g['reasons']}")
+for g in graded[:10]:
+    cap = f" [CAP from {g['raw_score']}: {g['cap_reason']}]" if g['cap_reason'] else ''
+    print(
+        f"{g['score'] if g['score'] is not None else '-':>3} {g['label']:<9} "
+        f"${g['asking']/1e6:.2f}M est {('$%.2fM' % (g['estimate']/1e6)) if g['estimate'] else '   —  '} "
+        f"{g['estimate_confidence']:<6} {g['address']}, {g['city']}{cap}"
+    )
