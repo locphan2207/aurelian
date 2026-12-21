@@ -33,7 +33,10 @@ CSV_FIELDS = [
     'SALE TYPE', 'SOLD DATE', 'PROPERTY TYPE', 'ADDRESS', 'CITY', 'STATE OR PROVINCE',
     'ZIP OR POSTAL CODE', 'PRICE', 'BEDS', 'BATHS', 'SQUARE FEET', 'LOT SIZE',
     'YEAR BUILT', 'DAYS ON MARKET', 'HOA/MONTH', 'STATUS', URLCOL, 'LATITUDE', 'LONGITUDE',
+    'ORIGINAL_PRICE', 'PRICE_CUTS', 'LISTED_DATE', 'LAST_SALE_DATE', 'LAST_SALE_PRICE', 'HAS_POOL',
 ]
+MARKET_FILES = ('zhvi_sfr.csv', 'zori.csv', 'pmms_history.csv', 'census_income.json')
+OPTIONAL_GEO_FILES = ('buildings.parquet', 'rail.parquet', 'power.parquet')
 MAP_MAX_AGE_DAYS = 30
 
 
@@ -152,13 +155,22 @@ def sync_geo_from_gcs(bucket, market_id, force_refresh):
         return True
 
     print(f'run_job: restoring GIS cache ({age_days}d old) from gs://{bucket.name}/geo/{market_id}/', file=sys.stderr)
+    downloaded_geo = set()
     for blob in bucket.list_blobs(prefix=f'geo/{market_id}/'):
         name = os.path.basename(blob.name)
         if not name or name == 'manifest.json':
             continue
         blob.download_to_filename(os.path.join(HERE, 'geo', name))
+        downloaded_geo.add(name)
 
-    for name in ('zhvi_sfr.csv', 'census_income.json'):
+    for name in OPTIONAL_GEO_FILES:
+        if name in downloaded_geo:
+            continue
+        b = bucket.blob(f'geo/{market_id}/{name}')
+        if b.exists():
+            b.download_to_filename(os.path.join(HERE, 'geo', name))
+
+    for name in MARKET_FILES:
         b = bucket.blob(f'market/{name}')
         if b.exists():
             b.download_to_filename(os.path.join(HERE, 'data', name))
@@ -173,11 +185,20 @@ def sync_geo_from_gcs(bucket, market_id, force_refresh):
 
 
 def upload_geo_to_gcs(bucket, market_id):
+    uploaded_geo = set()
     for path in glob.glob(os.path.join(HERE, 'geo', '*')):
-        if os.path.basename(path) == 'tags.json' or not os.path.isfile(path):
+        name = os.path.basename(path)
+        if name == 'tags.json' or not os.path.isfile(path):
             continue
-        bucket.blob(f'geo/{market_id}/{os.path.basename(path)}').upload_from_filename(path)
-    for name in ('zhvi_sfr.csv', 'census_income.json'):
+        bucket.blob(f'geo/{market_id}/{name}').upload_from_filename(path)
+        uploaded_geo.add(name)
+    for name in OPTIONAL_GEO_FILES:
+        if name in uploaded_geo:
+            continue
+        p = os.path.join(HERE, 'geo', name)
+        if os.path.isfile(p):
+            bucket.blob(f'geo/{market_id}/{name}').upload_from_filename(p)
+    for name in MARKET_FILES:
         p = os.path.join(HERE, 'data', name)
         if os.path.exists(p):
             bucket.blob(f'market/{name}').upload_from_filename(p)
@@ -235,16 +256,78 @@ def hydrate_sold_history_from_firestore(db, market_id):
             URLCOL: x.get('url', ''),
             'LATITUDE': '' if x.get('lat') is None else x.get('lat'),
             'LONGITUDE': '' if x.get('lon') is None else x.get('lon'),
+            'ORIGINAL_PRICE': '',
+            'PRICE_CUTS': '',
+            'LISTED_DATE': '',
+            'LAST_SALE_DATE': sd_iso,
+            'LAST_SALE_PRICE': '' if x.get('sold_price') is None else x.get('sold_price'),
+            'HAS_POOL': '1' if x.get('has_pool') is True else ('0' if x.get('has_pool') is False else ''),
         })
     if rows:
         out_path = os.path.join(HERE, 'data', 'rentcast', 'sold_history.csv')
         os.makedirs(os.path.dirname(out_path), exist_ok=True)
         with open(out_path, 'w', newline='') as f:
-            w = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+            w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction='ignore')
             w.writeheader()
             w.writerows(rows)
         print(f'run_job: hydrated {len(rows)} sold comps from Firestore.', file=sys.stderr)
     return len(rows)
+
+
+def derive_price_history_fields(doc):
+    """Derive original_price and price_cuts from a Firestore listing document and its price_history."""
+    hist = doc.get('price_history') or []
+    prices = [
+        entry['price'] for entry in hist
+        if isinstance(entry, dict) and entry.get('price') is not None
+    ]
+    asking = doc.get('asking')
+    if asking is not None and (not prices or prices[-1] != asking):
+        prices.append(asking)
+
+    if doc.get('original_price') is not None:
+        original_price = doc['original_price']
+    elif prices:
+        original_price = prices[0]
+    else:
+        original_price = asking
+
+    hist_cuts = sum(1 for a, b in zip(prices, prices[1:]) if b < a)
+    if doc.get('price_cuts') is not None:
+        try:
+            price_cuts = max(int(doc['price_cuts']), hist_cuts)
+        except (ValueError, TypeError):
+            price_cuts = hist_cuts
+    else:
+        price_cuts = hist_cuts
+
+    return original_price, price_cuts
+
+
+def update_price_history(prev, row, today_iso):
+    """Update price_history for a listing, seeding original_price on first sight when original_price != asking."""
+    price_history = list(prev.get('price_history', [])) if prev else []
+    asking = row.get('asking')
+    original_price = row.get('original_price')
+    listed_date = row.get('listed_date') or today_iso
+    is_new = prev is None
+    is_drop = False
+
+    if is_new:
+        if original_price is not None and asking is not None and original_price != asking:
+            price_history.append({'date': listed_date, 'price': original_price})
+            price_history.append({'date': today_iso, 'price': asking})
+        elif asking is not None:
+            price_history.append({'date': listed_date, 'price': asking})
+    elif not price_history and original_price is not None and asking is not None and original_price != asking:
+        price_history.append({'date': listed_date, 'price': original_price})
+        price_history.append({'date': today_iso, 'price': asking})
+    elif asking is not None and (not price_history or price_history[-1].get('price') != asking):
+        if price_history and asking < (price_history[-1].get('price') or 0):
+            is_drop = True
+        price_history.append({'date': today_iso, 'price': asking})
+
+    return price_history, is_new, is_drop
 
 
 def hydrate_active_listings_from_firestore(db, market_id):
@@ -260,6 +343,8 @@ def hydrate_active_listings_from_firestore(db, market_id):
         x = d.to_dict()
         if not x.get('active'):
             continue
+        original_price, price_cuts = derive_price_history_fields(x)
+        has_pool_val = x.get('has_pool')
         rows.append({
             'SALE TYPE': 'MLS Listing',
             'SOLD DATE': '',
@@ -280,12 +365,18 @@ def hydrate_active_listings_from_firestore(db, market_id):
             URLCOL: x.get('url') or '',
             'LATITUDE': '' if x.get('lat') is None else x.get('lat'),
             'LONGITUDE': '' if x.get('lon') is None else x.get('lon'),
+            'ORIGINAL_PRICE': '' if original_price is None else original_price,
+            'PRICE_CUTS': price_cuts,
+            'LISTED_DATE': x.get('listed_date') or '',
+            'LAST_SALE_DATE': x.get('last_sale_date') or '',
+            'LAST_SALE_PRICE': '' if x.get('last_sale_price') is None else x.get('last_sale_price'),
+            'HAS_POOL': '1' if has_pool_val is True else ('0' if has_pool_val is False else ''),
         })
     if rows:
         out_path = os.path.join(HERE, 'data', 'rentcast', 'active.csv')
         os.makedirs(os.path.dirname(out_path), exist_ok=True)
         with open(out_path, 'w', newline='') as f:
-            w = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+            w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction='ignore')
             w.writeheader()
             w.writerows(rows)
         print(f'run_job: hydrated {len(rows)} active listings from Firestore.', file=sys.stderr)
@@ -321,22 +412,26 @@ def sync_to_firestore(db, market_id, market, run_meta, mark_missing_inactive=Tru
         lid = slugify(row['address'], row['city'], row.get('zip'))
         seen_ids.add(lid)
         prev = existing.get(lid)
-        price_history = list(prev.get('price_history', [])) if prev else []
         asking = row.get('asking')
-        if not prev:
+        price_history, is_new, is_drop = update_price_history(prev, row, today_iso)
+        if is_new:
             new_count += 1
-            if asking is not None:
-                price_history.append({'date': today_iso, 'price': asking})
-        elif asking is not None and (not price_history or price_history[-1].get('price') != asking):
-            if price_history and asking < (price_history[-1].get('price') or 0):
-                drop_count += 1
-            price_history.append({'date': today_iso, 'price': asking})
+        if is_drop:
+            drop_count += 1
 
         free_yard = None
         if row.get('type') == 'House' and row.get('lot') and row.get('sqft'):
             free_yard = round(row['lot'] - 0.75 * row['sqft'])
 
         last_seen_at = now_iso if (fetched_active or not prev) else prev.get('last_seen_at', now_iso)
+        orig_price = row.get('original_price')
+        if orig_price is None:
+            orig_price = price_history[0].get('price') if price_history else asking
+        hist_prices = [e['price'] for e in price_history if isinstance(e, dict) and e.get('price') is not None]
+        hist_cuts = sum(1 for a, b in zip(hist_prices, hist_prices[1:]) if b < a)
+        row_cuts = row.get('price_cuts')
+        price_cuts = max(int(row_cuts), hist_cuts) if row_cuts is not None else hist_cuts
+
         listing_doc = {
             'market_id': market_id,
             'address': row['address'],
@@ -353,6 +448,12 @@ def sync_to_firestore(db, market_id, market, run_meta, mark_missing_inactive=Tru
             'built': row.get('built'),
             'hoa': row.get('hoa'),
             'asking': asking,
+            'original_price': orig_price,
+            'price_cuts': price_cuts,
+            'listed_date': row.get('listed_date') or (prev.get('listed_date') if prev else None),
+            'last_sale_date': row.get('last_sale_date') or (prev.get('last_sale_date') if prev else None),
+            'last_sale_price': row.get('last_sale_price') if row.get('last_sale_price') is not None else (prev.get('last_sale_price') if prev else None),
+            'has_pool': row.get('has_pool') if row.get('has_pool') is not None else (prev.get('has_pool') if prev else None),
             'days_listed': row.get('days_listed'),
             'url': row.get('url'),
             'source': row.get('source', 'rentcast'),
