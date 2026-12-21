@@ -49,6 +49,15 @@ const GMP_SOLUTION_ID = 'gmp_git_agentskills_v1';
 const PLACES_RATE_WINDOW_MS = 60 * 1000;
 const PLACES_RATE_MAX_PER_IP = 60;
 const placesRateByIp = new Map();
+const STREETVIEW_RATE_WINDOW_MS = 60 * 1000;
+const STREETVIEW_RATE_MAX_PER_IP = 60;
+const STREETVIEW_DEFAULT_SIZE = '640x360';
+const STREETVIEW_MIN_DIM = 100;
+const STREETVIEW_MAX_WIDTH = 640;
+const STREETVIEW_MAX_HEIGHT = 480;
+const STREETVIEW_SIZE_PATTERN = /^(\d{2,3})x(\d{2,3})$/;
+const STREETVIEW_CACHE_CONTROL = 'private, max-age=3600';
+const streetViewRateByIp = new Map();
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -367,7 +376,7 @@ async function triggerRefreshJob({ address, mode, runId }) {
   return { executionName };
 }
 
-function sendJson(res, status, payload, extraHeaders = {}) {
+function sendJson(res, status, payload, extraHeaders = {}, headOnly = false) {
   const body = Buffer.from(JSON.stringify(payload), 'utf8');
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -375,7 +384,11 @@ function sendJson(res, status, payload, extraHeaders = {}) {
     'Cache-Control': 'no-store',
     ...extraHeaders,
   });
-  res.end(body);
+  if (headOnly) {
+    res.end();
+  } else {
+    res.end(body);
+  }
 }
 
 function sendCachedJson(req, res, entry, cacheControl) {
@@ -718,31 +731,43 @@ async function handleRefreshUsage(req, res) {
   }
 }
 
-function checkPlacesRateLimit(req, res) {
+function checkIpRateLimit(
+  req,
+  res,
+  rateMap,
+  { windowMs, maxPerIp, errorMessage, code = undefined },
+) {
   const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
   const ip = forwarded || req.socket?.remoteAddress || 'unknown';
   const now = Date.now();
 
-  if (placesRateByIp.size > 500) {
-    for (const [k, entry] of placesRateByIp) {
-      if (now >= entry.resetAt) placesRateByIp.delete(k);
+  if (rateMap.size > 500) {
+    for (const [k, entry] of rateMap) {
+      if (now >= entry.resetAt) rateMap.delete(k);
     }
   }
 
-  let bucketEntry = placesRateByIp.get(ip);
+  let bucketEntry = rateMap.get(ip);
   if (!bucketEntry || now >= bucketEntry.resetAt) {
-    bucketEntry = { count: 0, resetAt: now + PLACES_RATE_WINDOW_MS };
-    placesRateByIp.set(ip, bucketEntry);
+    bucketEntry = { count: 0, resetAt: now + windowMs };
+    rateMap.set(ip, bucketEntry);
   }
   bucketEntry.count += 1;
 
-  if (bucketEntry.count > PLACES_RATE_MAX_PER_IP) {
-    sendJson(res, 429, {
-      error: 'Too many address search requests. Wait a moment and try again.',
-    });
+  if (bucketEntry.count > maxPerIp) {
+    const payload = code ? { error: errorMessage, code } : { error: errorMessage };
+    sendJson(res, 429, payload, {}, req.method === 'HEAD');
     return false;
   }
   return true;
+}
+
+function checkPlacesRateLimit(req, res) {
+  return checkIpRateLimit(req, res, placesRateByIp, {
+    windowMs: PLACES_RATE_WINDOW_MS,
+    maxPerIp: PLACES_RATE_MAX_PER_IP,
+    errorMessage: 'Too many address search requests. Wait a moment and try again.',
+  });
 }
 
 function extractStructuredPlaceAddress(data) {
@@ -976,6 +1001,291 @@ async function handlePlaceDetails(req, res, url, rawPlaceId) {
   }
 }
 
+export function parseStreetViewQuery(url) {
+  const rawSize = (url.searchParams.get('size') || '').trim();
+  let size = STREETVIEW_DEFAULT_SIZE;
+  if (rawSize) {
+    const m = rawSize.match(STREETVIEW_SIZE_PATTERN);
+    if (!m) {
+      return {
+        error: `size must be WxH between ${STREETVIEW_MIN_DIM}x${STREETVIEW_MIN_DIM} and ${STREETVIEW_MAX_WIDTH}x${STREETVIEW_MAX_HEIGHT}.`,
+      };
+    }
+    const w = Number(m[1]);
+    const h = Number(m[2]);
+    if (
+      w < STREETVIEW_MIN_DIM ||
+      w > STREETVIEW_MAX_WIDTH ||
+      h < STREETVIEW_MIN_DIM ||
+      h > STREETVIEW_MAX_HEIGHT
+    ) {
+      return {
+        error: `size must be WxH between ${STREETVIEW_MIN_DIM}x${STREETVIEW_MIN_DIM} and ${STREETVIEW_MAX_WIDTH}x${STREETVIEW_MAX_HEIGHT}.`,
+      };
+    }
+    size = `${w}x${h}`;
+  }
+
+  const rawLocation = (url.searchParams.get('location') || '').trim();
+  if (rawLocation) {
+    if (/[\x00-\x1f\x7f]/.test(rawLocation) || rawLocation.length < 2 || rawLocation.length > 200) {
+      return { error: 'location must be between 2 and 200 printable characters.' };
+    }
+    return { location: rawLocation, size };
+  }
+
+  const rawLat = url.searchParams.get('lat');
+  const rawLon = url.searchParams.get('lon');
+  if (rawLat !== null && rawLat.trim() !== '' && rawLon !== null && rawLon.trim() !== '') {
+    const lat = Number(rawLat);
+    const lon = Number(rawLon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      return { error: 'lat must be in [-90, 90] and lon must be in [-180, 180].' };
+    }
+    return { location: `${lat.toFixed(6)},${lon.toFixed(6)}`, size };
+  }
+
+  return { error: 'A valid location or lat/lon pair is required.' };
+}
+
+/**
+ * Proxies Google Street View Static API using the server-side GOOGLE_MAPS_API_KEY.
+ * Strictly transient (never writes Street View imagery to GCS, Firestore, or disk).
+ * Queries the free metadata endpoint first so missing imagery never incurs paid image loads.
+ */
+export async function handleStreetView(req, res, url, options = {}) {
+  const headOnly = req.method === 'HEAD';
+  if (req.method !== 'GET' && !headOnly) {
+    sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' });
+    return;
+  }
+
+  const rateMap = options.rateMap || streetViewRateByIp;
+  const maxPerIp = options.maxPerIp ?? STREETVIEW_RATE_MAX_PER_IP;
+  const windowMs = options.windowMs ?? STREETVIEW_RATE_WINDOW_MS;
+  if (
+    !checkIpRateLimit(req, res, rateMap, {
+      windowMs,
+      maxPerIp,
+      errorMessage: 'Too many Street View photo requests. Wait a moment and try again.',
+      code: 'STREETVIEW_UNAVAILABLE',
+    })
+  ) {
+    return;
+  }
+
+  const apiKey = String(
+    options.apiKey !== undefined ? options.apiKey : process.env.GOOGLE_MAPS_API_KEY || '',
+  ).trim();
+  if (!apiKey) {
+    sendJson(
+      res,
+      503,
+      {
+        error: 'Google Street View is not configured on server.',
+        code: 'MAPS_KEY_MISSING',
+      },
+      {},
+      headOnly,
+    );
+    return;
+  }
+
+  const parsed = parseStreetViewQuery(url);
+  if (parsed.error) {
+    sendJson(res, 400, { error: parsed.error, code: 'INVALID_PARAMS' }, {}, headOnly);
+    return;
+  }
+
+  const fetchFn = options.fetchFn || fetch;
+  const metaUrl = new URL('https://maps.googleapis.com/maps/api/streetview/metadata');
+  metaUrl.searchParams.set('location', parsed.location);
+  metaUrl.searchParams.set('source', 'outdoor');
+  metaUrl.searchParams.set('key', apiKey);
+  metaUrl.searchParams.set('solution_id', GMP_SOLUTION_ID);
+
+  let metaData;
+  try {
+    const metaRes = await fetchFn(metaUrl.toString(), {
+      method: 'GET',
+      headers: {
+        'X-Goog-Maps-Solution-ID': GMP_SOLUTION_ID,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!metaRes.ok) {
+      const status = metaRes.status === 429 ? 429 : 502;
+      sendJson(
+        res,
+        status,
+        {
+          error: 'Street View imagery is temporarily unavailable.',
+          code: 'STREETVIEW_UNAVAILABLE',
+        },
+        {},
+        headOnly,
+      );
+      return;
+    }
+
+    metaData = await metaRes.json().catch(() => null);
+  } catch (err) {
+    console.error('[api/streetview] metadata fetch error:', err?.message || 'unknown error');
+    sendJson(
+      res,
+      502,
+      {
+        error: 'Failed to reach Google Street View.',
+        code: 'STREETVIEW_UNAVAILABLE',
+      },
+      {},
+      headOnly,
+    );
+    return;
+  }
+
+  const metaStatus = typeof metaData?.status === 'string' ? metaData.status.toUpperCase() : '';
+  if (metaStatus === 'ZERO_RESULTS' || metaStatus === 'NOT_FOUND') {
+    sendJson(
+      res,
+      404,
+      {
+        error: 'No Street View imagery available for this address.',
+        code: 'NO_IMAGERY',
+      },
+      {},
+      headOnly,
+    );
+    return;
+  }
+
+  if (metaStatus === 'OVER_QUERY_LIMIT') {
+    sendJson(
+      res,
+      429,
+      {
+        error: 'Street View photo limit reached for now.',
+        code: 'STREETVIEW_UNAVAILABLE',
+      },
+      {},
+      headOnly,
+    );
+    return;
+  }
+
+  if (metaStatus === 'INVALID_REQUEST') {
+    sendJson(
+      res,
+      400,
+      {
+        error: 'Invalid Street View location request.',
+        code: 'INVALID_PARAMS',
+      },
+      {},
+      headOnly,
+    );
+    return;
+  }
+
+  if (metaStatus !== 'OK') {
+    sendJson(
+      res,
+      503,
+      {
+        error: 'Street View imagery is temporarily unavailable.',
+        code: 'STREETVIEW_UNAVAILABLE',
+      },
+      {},
+      headOnly,
+    );
+    return;
+  }
+
+  if (headOnly) {
+    res.writeHead(200, {
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': STREETVIEW_CACHE_CONTROL,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end();
+    return;
+  }
+
+  // Pass location (not pano) and omit heading so Google auto-aims the camera toward the house front.
+  const imageUrl = new URL('https://maps.googleapis.com/maps/api/streetview');
+  imageUrl.searchParams.set('location', parsed.location);
+  imageUrl.searchParams.set('size', parsed.size);
+  imageUrl.searchParams.set('source', 'outdoor');
+  imageUrl.searchParams.set('return_error_code', 'true');
+  imageUrl.searchParams.set('key', apiKey);
+  imageUrl.searchParams.set('solution_id', GMP_SOLUTION_ID);
+
+  try {
+    const imgRes = await fetchFn(imageUrl.toString(), {
+      method: 'GET',
+      headers: {
+        'X-Goog-Maps-Solution-ID': GMP_SOLUTION_ID,
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (imgRes.status === 404) {
+      sendJson(res, 404, {
+        error: 'No Street View imagery available for this address.',
+        code: 'NO_IMAGERY',
+      });
+      return;
+    }
+    if (imgRes.status === 403) {
+      sendJson(res, 503, {
+        error: 'Street View imagery is temporarily unavailable.',
+        code: 'STREETVIEW_UNAVAILABLE',
+      });
+      return;
+    }
+    if (imgRes.status === 429) {
+      sendJson(res, 429, {
+        error: 'Street View photo limit reached for now.',
+        code: 'STREETVIEW_UNAVAILABLE',
+      });
+      return;
+    }
+    if (!imgRes.ok) {
+      sendJson(res, 502, {
+        error: 'Street View imagery is temporarily unavailable.',
+        code: 'STREETVIEW_UNAVAILABLE',
+      });
+      return;
+    }
+
+    const rawContentType = String(imgRes.headers.get('content-type') || 'image/jpeg');
+    const contentType = rawContentType.split(';')[0].trim().toLowerCase();
+    if (!contentType.startsWith('image/')) {
+      sendJson(res, 502, {
+        error: 'Unexpected Street View response.',
+        code: 'STREETVIEW_UNAVAILABLE',
+      });
+      return;
+    }
+
+    const buf = Buffer.from(await imgRes.arrayBuffer());
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': buf.length,
+      'Cache-Control': STREETVIEW_CACHE_CONTROL,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(buf);
+  } catch (err) {
+    console.error('[api/streetview] image fetch error:', err?.message || 'unknown error');
+    sendJson(res, 502, {
+      error: 'Failed to reach Google Street View.',
+      code: 'STREETVIEW_UNAVAILABLE',
+    });
+  }
+}
+
 async function serveStaticFile(req, res, filePath, cacheControl) {
   const data = await fs.readFile(filePath);
   const ext = path.extname(filePath).toLowerCase();
@@ -1097,6 +1407,11 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === '/api/streetview') {
+      await handleStreetView(req, res, url);
+      return;
+    }
+
     if (pathname === '/api/places/autocomplete') {
       await handlePlacesAutocomplete(req, res);
       return;
@@ -1137,15 +1452,20 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`aurelian-web listening on http://${HOST}:${PORT}`);
-});
-
 function shutdown(signal) {
   console.log(`aurelian-web received ${signal}, closing server`);
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(1), 5000).unref();
 }
 
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+const isMain =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  server.listen(PORT, HOST, () => {
+    console.log(`aurelian-web listening on http://${HOST}:${PORT}`);
+  });
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+}
