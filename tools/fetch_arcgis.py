@@ -2,7 +2,7 @@
 import json, os, sys, time, urllib.request, urllib.parse
 url, out = sys.argv[1], sys.argv[2]
 where = sys.argv[3] if len(sys.argv) > 3 else '1=1'
-BOX = os.environ.get('AREA_BOX', '-118.09,33.63,-117.88,33.82')
+BOX = os.environ.get('AREA_BOX', '-118.12,33.38,-117.41,33.95')
 label = url.split('/services/')[1] if '/services/' in url else url
 feats, off = [], 0
 while True:

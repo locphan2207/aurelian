@@ -369,6 +369,61 @@ class RentCastClient:
             )
         return rows, calls_by_city, raw_by_city
 
+    def get_paginated_by_radius(self, path, lat, lon, radius_miles, extra_params, limit=500):
+        """Query a circular geographic area, paginating until exhausted or --max-calls is reached."""
+        rows = []
+        calls = 0
+        offset = 0
+        truncated = False
+        while self.calls_used < self.max_calls:
+            params = dict(
+                extra_params,
+                latitude=lat,
+                longitude=lon,
+                radius=radius_miles,
+                limit=limit,
+                offset=offset,
+            )
+            batch = self.get(path, params)
+            if batch is None:
+                break
+            calls += 1
+            rows.extend(batch)
+            if self.dry_run or len(batch) < limit:
+                break
+            offset += limit
+            if self.calls_used >= self.max_calls:
+                truncated = True
+        if truncated:
+            print(
+                f'fetch_rentcast: --max-calls ({self.max_calls}) reached during radius query on {path} '
+                f'at offset={offset}; additional pages may remain.',
+                file=sys.stderr,
+            )
+        return rows, calls
+
+
+def is_in_market_county(rec, market, cities_lower):
+    """Return True if a raw RentCast record belongs to the market's state and county."""
+    want_state = (market.get('state') or '').strip().upper()
+    rec_state = (rec.get('state') or '').strip().upper()
+    if want_state and rec_state and rec_state != want_state:
+        return False
+
+    want_fips = str(market.get('county_fips') or '').strip()
+    rec_fips = str(rec.get('countyFips') or '').strip()
+    if want_fips and rec_fips:
+        return rec_fips.zfill(3) == want_fips.zfill(3)
+
+    want_county = re.sub(r'\s+county$', '', (market.get('county_name') or '').strip().lower())
+    rec_county = re.sub(r'\s+county$', '', (rec.get('county') or '').strip().lower())
+    if want_county and rec_county:
+        return rec_county == want_county
+
+    if cities_lower:
+        return (rec.get('city') or '').strip().lower() in cities_lower
+    return True
+
 
 def filter_market_rows(rows, cities_lower):
     out = []
@@ -460,8 +515,8 @@ def main():
                    help='Lookback window in days for sold comps (use 365 for initial backfill)')
     p.add_argument('--address', default=os.environ.get('TARGET_ADDRESS', '').strip() or None,
                    help='Ad-hoc single-address lookup (1 API call)')
-    p.add_argument('--max-calls', type=int, default=int(os.environ.get('MAX_RENTCAST_CALLS', '8')),
-                   help='Hard per-run API call cap to protect free tier (default: 8)')
+    p.add_argument('--max-calls', type=int, default=int(os.environ.get('MAX_RENTCAST_CALLS', '15')),
+                   help='Hard per-run API call cap to protect free tier (default: 15)')
     p.add_argument('--dry-run', action='store_true', help='Print planned API calls without making requests')
     args = p.parse_args()
 
@@ -473,6 +528,14 @@ def main():
     target_cities, is_city_subset = resolve_cities(market_id, market, args.cities)
     target_cities_lower = {c.lower() for c in target_cities}
     state = market['state']
+    center = market.get('center') or {}
+    use_radius = (
+        not is_city_subset
+        and (market.get('fetch_strategy') or '').strip().lower() == 'radius'
+        and center.get('lat') is not None
+        and center.get('lon') is not None
+        and center.get('radius_miles') is not None
+    )
     client = RentCastClient(api_key, max_calls=args.max_calls, dry_run=args.dry_run)
 
     active_path = os.path.join(OUT_DIR, 'active.csv')
@@ -480,6 +543,7 @@ def main():
     meta = {
         'market_id': market_id,
         'mode': 'address' if args.address else args.mode,
+        'fetch_strategy': 'address' if args.address else ('radius' if use_radius else 'city'),
         'cities': target_cities,
         'fetched_at': datetime.now(timezone.utc).isoformat(),
         'dry_run': args.dry_run,
@@ -522,15 +586,33 @@ def main():
         )
     else:
         if args.mode in ('active', 'all'):
-            raw_active, active_calls, active_raw_by_city = client.get_paginated_by_city(
-                '/listings/sale',
-                target_cities,
-                state,
-                {'status': 'Active', 'propertyType': PROPERTY_TYPES},
-            )
-            active_rows = dedupe_active_rows(
-                filter_market_rows([listing_to_row(r) for r in raw_active], target_cities_lower)
-            )
+            if use_radius:
+                raw_active, radius_calls = client.get_paginated_by_radius(
+                    '/listings/sale',
+                    center['lat'],
+                    center['lon'],
+                    center['radius_miles'],
+                    {'status': 'Active', 'propertyType': PROPERTY_TYPES},
+                )
+                in_county = [r for r in raw_active if is_in_market_county(r, market, target_cities_lower)]
+                active_rows = dedupe_active_rows(
+                    filter_market_rows([listing_to_row(r) for r in in_county], None)
+                )
+                active_calls = {'radius': radius_calls}
+                active_raw_by_city = {}
+                for r in active_rows:
+                    c = r.get('CITY') or 'Unknown'
+                    active_raw_by_city[c] = active_raw_by_city.get(c, 0) + 1
+            else:
+                raw_active, active_calls, active_raw_by_city = client.get_paginated_by_city(
+                    '/listings/sale',
+                    target_cities,
+                    state,
+                    {'status': 'Active', 'propertyType': PROPERTY_TYPES},
+                )
+                active_rows = dedupe_active_rows(
+                    filter_market_rows([listing_to_row(r) for r in raw_active], target_cities_lower)
+                )
             if not args.dry_run:
                 if is_city_subset:
                     meta['active_count'] = replace_active_cities(active_path, active_rows, target_cities_lower)
@@ -542,25 +624,41 @@ def main():
             meta['active_calls'] = active_calls
             print(
                 f'fetch_rentcast: active={len(active_rows)} (raw={len(raw_active)}, '
-                f'by_city={active_raw_by_city}, calls={active_calls})',
+                f'cities={len(active_raw_by_city)}, calls={active_calls})',
                 file=sys.stderr,
             )
 
         if args.mode in ('sold', 'all'):
-            raw_sold, sold_calls, sold_raw_by_city = client.get_paginated_by_city(
-                '/properties',
-                target_cities,
-                state,
-                {'saleDateRange': args.sold_days, 'propertyType': PROPERTY_TYPES},
-            )
-            sold_rows = filter_market_rows([sold_to_row(r) for r in raw_sold], target_cities_lower)
+            if use_radius:
+                raw_sold, radius_calls = client.get_paginated_by_radius(
+                    '/properties',
+                    center['lat'],
+                    center['lon'],
+                    center['radius_miles'],
+                    {'saleDateRange': args.sold_days, 'propertyType': PROPERTY_TYPES},
+                )
+                in_county = [r for r in raw_sold if is_in_market_county(r, market, target_cities_lower)]
+                sold_rows = filter_market_rows([sold_to_row(r) for r in in_county], None)
+                sold_calls = {'radius': radius_calls}
+                sold_raw_by_city = {}
+                for r in sold_rows:
+                    c = r.get('CITY') or 'Unknown'
+                    sold_raw_by_city[c] = sold_raw_by_city.get(c, 0) + 1
+            else:
+                raw_sold, sold_calls, sold_raw_by_city = client.get_paginated_by_city(
+                    '/properties',
+                    target_cities,
+                    state,
+                    {'saleDateRange': args.sold_days, 'propertyType': PROPERTY_TYPES},
+                )
+                sold_rows = filter_market_rows([sold_to_row(r) for r in raw_sold], target_cities_lower)
             if not args.dry_run:
                 total, added = merge_sold_history(sold_path, sold_rows)
                 meta['sold_total'], meta['sold_added'] = total, added
             meta['sold_calls'] = sold_calls
             print(
                 f'fetch_rentcast: sold_fetched={len(sold_rows)} (raw={len(raw_sold)}, '
-                f'by_city={sold_raw_by_city}, calls={sold_calls}) '
+                f'cities={len(sold_raw_by_city)}, calls={sold_calls}) '
                 f'sold_total={meta["sold_total"]} (+{meta["sold_added"]})',
                 file=sys.stderr,
             )

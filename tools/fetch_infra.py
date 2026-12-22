@@ -10,7 +10,7 @@ import pyarrow.fs as pf
 import pyarrow.parquet as pq
 
 DEFAULT_RELEASE = '2026-11-18.0'
-DEFAULT_BOX = '-118.09,33.63,-117.88,33.82'
+DEFAULT_BOX = '-118.12,33.38,-117.41,33.95'
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 

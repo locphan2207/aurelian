@@ -2,23 +2,54 @@
   "default_market": "oc-west",
   "markets": {
     "oc-west": {
-      "name": "West Orange County",
+      "name": "Orange County",
       "state": "CA",
       "state_fips": "06",
-      "county_name": "Orange County",
+      "county_name": "Orange",
       "county_fips": "059",
       "default_zip": "92708",
-      "bbox": [-118.09, 33.63, -117.88, 33.82],
+      "fetch_strategy": "radius",
+      "bbox": [-118.12, 33.38, -117.41, 33.95],
       "center": {
-        "lat": 33.725,
-        "lon": -117.985,
-        "radius_miles": 8
+        "lat": 33.7,
+        "lon": -117.78,
+        "radius_miles": 26
       },
       "cities": [
+        "Aliso Viejo",
+        "Anaheim",
+        "Brea",
+        "Buena Park",
+        "Costa Mesa",
+        "Cypress",
+        "Dana Point",
         "Fountain Valley",
-        "Huntington Beach",
+        "Fullerton",
         "Garden Grove",
-        "Westminster"
+        "Huntington Beach",
+        "Irvine",
+        "La Habra",
+        "La Palma",
+        "Laguna Beach",
+        "Laguna Hills",
+        "Laguna Niguel",
+        "Laguna Woods",
+        "Lake Forest",
+        "Los Alamitos",
+        "Mission Viejo",
+        "Newport Beach",
+        "Orange",
+        "Placentia",
+        "Rancho Santa Margarita",
+        "San Clemente",
+        "San Juan Capistrano",
+        "Santa Ana",
+        "Seal Beach",
+        "Stanton",
+        "Tustin",
+        "Villa Park",
+        "Westminster",
+        "Yorba Linda"
       ]
     }
   }

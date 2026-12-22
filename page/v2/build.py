@@ -32,7 +32,7 @@ for r in rows:
 
 frame = box(x0, y0, x1, y1)
 groups = {'freeway': ('motorway',), 'major': ('primary', 'trunk', 'secondary'), 'minor': ('tertiary',)}
-tol = {'freeway': .00015, 'major': .00012, 'minor': .0002}
+tol = {'freeway': .0002, 'major': .00025, 'minor': .00045}
 roads = {k: [] for k in groups}; names = {}
 for r in pq.read_table(os.path.join(ROOT, 'geo', 'segments.parquet')).to_pylist():
     k = next((g for g, c in groups.items() if r['class'] in c), None)

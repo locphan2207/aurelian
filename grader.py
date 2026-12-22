@@ -357,7 +357,7 @@ def miles(a, b):
     return 3958.8 * 2 * math.asin(math.sqrt(min(1.0, x)))
 
 
-# OC Pacific shoreline polyline (Seal Beach -> Sunset -> Bolsa Chica -> HB Pier -> Santa Ana River -> Newport)
+# OC Pacific shoreline polyline (Seal Beach -> HB -> Newport -> Laguna Beach -> Dana Point -> San Clemente)
 COAST_PTS = [
     (33.7420, -118.1080),
     (33.7130, -118.0670),
@@ -365,6 +365,14 @@ COAST_PTS = [
     (33.6550, -118.0050),
     (33.6290, -117.9590),
     (33.6000, -117.9290),
+    (33.5910, -117.8730),
+    (33.5680, -117.8350),
+    (33.5427, -117.7854),
+    (33.5090, -117.7520),
+    (33.4610, -117.7130),
+    (33.4570, -117.6740),
+    (33.4195, -117.6215),
+    (33.3940, -117.6030),
 ]
 COS_LAT0 = math.cos(math.radians(33.70))
 

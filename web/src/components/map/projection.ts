@@ -1,21 +1,61 @@
 import type { GradeListing } from '@/types/listing';
 
-/** [minLon, minLat, maxLon, maxLat] from config/markets.json oc-west */
+/** [minLon, minLat, maxLon, maxLat] from config/markets.json (all Orange County) */
 export const OC_WEST_BBOX: readonly [number, number, number, number] = [
-  -118.09, 33.63, -117.88, 33.82,
+  -118.12, 33.38, -117.41, 33.95,
 ];
 
 export const OC_WEST_CITIES: readonly string[] = [
+  'Aliso Viejo',
+  'Anaheim',
+  'Brea',
+  'Buena Park',
+  'Costa Mesa',
+  'Cypress',
+  'Dana Point',
   'Fountain Valley',
-  'Huntington Beach',
+  'Fullerton',
   'Garden Grove',
+  'Huntington Beach',
+  'Irvine',
+  'La Habra',
+  'La Palma',
+  'Laguna Beach',
+  'Laguna Hills',
+  'Laguna Niguel',
+  'Laguna Woods',
+  'Lake Forest',
+  'Los Alamitos',
+  'Mission Viejo',
+  'Newport Beach',
+  'Orange',
+  'Placentia',
+  'Rancho Santa Margarita',
+  'San Clemente',
+  'San Juan Capistrano',
+  'Santa Ana',
+  'Seal Beach',
+  'Stanton',
+  'Tustin',
+  'Villa Park',
   'Westminster',
+  'Yorba Linda',
 ];
 
 const CITY_FALLBACK_CENTROIDS: Record<string, readonly [number, number]> = {
+  Anaheim: [-117.9143, 33.8366],
+  'Costa Mesa': [-117.9187, 33.6411],
   'Fountain Valley': [-117.9537, 33.7092],
-  'Huntington Beach': [-117.9992, 33.6783],
+  Fullerton: [-117.9243, 33.8704],
   'Garden Grove': [-117.9414, 33.7739],
+  'Huntington Beach': [-117.9992, 33.6783],
+  Irvine: [-117.8265, 33.6846],
+  'Laguna Beach': [-117.7854, 33.5427],
+  'Mission Viejo': [-117.672, 33.600],
+  'Newport Beach': [-117.9298, 33.6189],
+  Orange: [-117.8531, 33.7879],
+  'San Clemente': [-117.612, 33.427],
+  'Santa Ana': [-117.8677, 33.7455],
   Westminster: [-117.9939, 33.7513],
 };
 

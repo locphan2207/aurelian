@@ -4,7 +4,7 @@ import os, sys, pyarrow.fs as pf, pyarrow.dataset as ds, pyarrow.compute as pc, 
 
 RELEASE = sys.argv[1] if len(sys.argv) > 1 else '2026-11-18.0'
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-xmin, ymin, xmax, ymax = [float(x) for x in os.environ.get('AREA_BOX', '-118.09,33.63,-117.88,33.82').split(',')]
+xmin, ymin, xmax, ymax = [float(x) for x in os.environ.get('AREA_BOX', '-118.12,33.38,-117.41,33.95').split(',')]
 
 kw = {'proxy_options': os.environ['HTTPS_PROXY']} if os.environ.get('HTTPS_PROXY') else {}
 if os.path.exists('/root/.ccr/ca-bundle.crt'):

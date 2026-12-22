@@ -227,7 +227,9 @@ def hydrate_sold_history_from_firestore(db, market_id):
     cutoff = (date.today() - timedelta(days=400)).isoformat()
     docs = db.collection('sold_comps').where(filter=FieldFilter('market_id', '==', market_id)).stream()
     rows = []
+    existing_ids = set()
     for d in docs:
+        existing_ids.add(d.id)
         x = d.to_dict()
         sd_iso = x.get('sold_date') or ''
         if sd_iso < cutoff:
@@ -271,7 +273,7 @@ def hydrate_sold_history_from_firestore(db, market_id):
             w.writeheader()
             w.writerows(rows)
         print(f'run_job: hydrated {len(rows)} sold comps from Firestore.', file=sys.stderr)
-    return len(rows)
+    return len(rows), existing_ids
 
 
 def derive_price_history_fields(doc):
@@ -392,7 +394,10 @@ def commit_batches(db, ops):
         batch.commit()
 
 
-def sync_to_firestore(db, market_id, market, run_meta, mark_missing_inactive=True, fetched_active=True):
+def sync_to_firestore(
+    db, market_id, market, run_meta,
+    mark_missing_inactive=True, fetched_active=True, existing_sold_ids=None,
+):
     from google.cloud.firestore_v1.base_query import FieldFilter
     now_iso = datetime.now(timezone.utc).isoformat()
     today_iso = date.today().isoformat()
@@ -482,8 +487,9 @@ def sync_to_firestore(db, market_id, market, run_meta, mark_missing_inactive=Tru
                 ops.append((db.collection('listings').document(lid), {'active': False, 'removed_at': now_iso}, True))
                 ops.append((db.collection('grades').document(lid), {'active': False}, True))
 
-    # Upsert sold comps from rentcast/sold_history.csv
+    # Upsert only new sold comps from rentcast/sold_history.csv
     sold_csv = os.path.join(HERE, 'data', 'rentcast', 'sold_history.csv')
+    known_sold = existing_sold_ids or set()
     if os.path.exists(sold_csv):
         with open(sold_csv, newline='') as f:
             for r in csv.DictReader(f):
@@ -492,6 +498,9 @@ def sync_to_firestore(db, market_id, market, run_meta, mark_missing_inactive=Tru
                 except (ValueError, KeyError):
                     continue
                 cid = f"{slugify(r['ADDRESS'], r['CITY'], r.get('ZIP OR POSTAL CODE'))}_{sd}"
+                if cid in known_sold:
+                    continue
+                known_sold.add(cid)
                 ops.append((db.collection('sold_comps').document(cid), {
                     'market_id': market_id,
                     'address': r['ADDRESS'],
@@ -635,6 +644,7 @@ def main():
     db = bucket = None
     need_maps = force_maps or not os.path.exists(os.path.join(HERE, 'geo', 'segments.parquet'))
     hydrated_sold = 0
+    existing_sold_ids = set()
 
     try:
         if not local_only:
@@ -652,7 +662,7 @@ def main():
             })
             need_maps = sync_geo_from_gcs(bucket, market_id, force_maps)
             download_redfin_from_gcs(bucket, market_id)
-            hydrated_sold = hydrate_sold_history_from_firestore(db, market_id)
+            hydrated_sold, existing_sold_ids = hydrate_sold_history_from_firestore(db, market_id)
             if not is_full_active_refresh:
                 hydrate_active_listings_from_firestore(db, market_id)
 
@@ -721,6 +731,7 @@ def main():
                 db, market_id, market, run_meta,
                 mark_missing_inactive=is_full_active_refresh,
                 fetched_active=fetched_active,
+                existing_sold_ids=existing_sold_ids,
             )
             upload_exports_to_gcs(bucket, market_id)
     except (Exception, SystemExit) as exc:
