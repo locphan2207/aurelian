@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -301,40 +302,76 @@ def format_http_error(code, path, body):
     return f'RentCast API HTTP {code} on {path}: {body}'
 
 
+class RentCastTransientError(Exception):
+    """Raised when a RentCast request still fails after retries on transient timeouts or 5xx errors."""
+
+
 class RentCastClient:
-    def __init__(self, api_key, max_calls=8, dry_run=False):
+    def __init__(self, api_key, max_calls=20, dry_run=False, timeout=120, max_retries=2):
         self.api_key = api_key
         self.max_calls = max_calls
         self.dry_run = dry_run
+        self.timeout = timeout
+        self.max_retries = max_retries
         self.calls_used = 0
 
-    def get(self, path, params, allow_not_found=False):
+    def get(self, path, params, allow_not_found=False, raise_on_transient=False):
         if self.calls_used >= self.max_calls:
-            print(f'fetch_rentcast: reached --max-calls cap ({self.max_calls}); stopping.', file=sys.stderr)
+            print(f'fetch_rentcast: reached --max-calls cap ({self.max_calls}); stopping.', file=sys.stderr, flush=True)
             return None
         qs = urllib.parse.urlencode(
             {k: v for k, v in params.items() if v is not None},
             quote_via=urllib.parse.quote,
         )
         url = f'{API_BASE}{path}?{qs}'
-        self.calls_used += 1
         if self.dry_run:
-            print(f'[dry-run call {self.calls_used}/{self.max_calls}] GET {url}', file=sys.stderr)
+            self.calls_used += 1
+            print(f'[dry-run call {self.calls_used}/{self.max_calls}] GET {url}', file=sys.stderr, flush=True)
             return []
         req = urllib.request.Request(url, headers={
             'Accept': 'application/json',
             'X-Api-Key': self.api_key,
             'User-Agent': 'aurelian-house-grader',
         })
-        try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                data = json.load(resp)
-                return data if isinstance(data, list) else ([data] if data else [])
-        except urllib.error.HTTPError as e:
-            body = e.read(300).decode('utf-8', 'replace')
-            if e.code == 404 and allow_not_found:
-                raise RentCastNotFoundError(body) from e
-            raise SystemExit(format_http_error(e.code, path, body))
+        last_err = None
+        for attempt in range(self.max_retries + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    self.calls_used += 1
+                    data = json.load(resp)
+                    return data if isinstance(data, list) else ([data] if data else [])
+            except urllib.error.HTTPError as e:
+                body = e.read(300).decode('utf-8', 'replace')
+                if e.code == 404 and allow_not_found:
+                    raise RentCastNotFoundError(body) from e
+                if e.code >= 500 and attempt < self.max_retries:
+                    wait_s = 3 * (attempt + 1)
+                    print(
+                        f'fetch_rentcast: HTTP {e.code} on {path} (attempt {attempt + 1}/{self.max_retries + 1}); '
+                        f'retrying in {wait_s}s...',
+                        file=sys.stderr, flush=True,
+                    )
+                    last_err = format_http_error(e.code, path, body)
+                    time.sleep(wait_s)
+                    continue
+                if e.code >= 500 and raise_on_transient:
+                    raise RentCastTransientError(format_http_error(e.code, path, body)) from e
+                raise SystemExit(format_http_error(e.code, path, body))
+            except (TimeoutError, urllib.error.URLError, OSError) as e:
+                last_err = str(e)
+                if attempt < self.max_retries:
+                    wait_s = 3 * (attempt + 1)
+                    print(
+                        f'fetch_rentcast: transient error ({e}) on {path} (attempt {attempt + 1}/{self.max_retries + 1}); '
+                        f'retrying in {wait_s}s...',
+                        file=sys.stderr, flush=True,
+                    )
+                    time.sleep(wait_s)
+                    continue
+                if raise_on_transient:
+                    raise RentCastTransientError(f'RentCast transient error on {path}: {last_err}') from e
+                raise SystemExit(f'RentCast request failed on {path}: {last_err}')
+        raise RentCastTransientError(f'RentCast request failed on {path}: {last_err}')
 
     def get_paginated_by_city(self, path, cities, state, extra_params, limit=500):
         """Query per city, taking page 0 of every city before paginating deeper.
@@ -365,7 +402,7 @@ class RentCastClient:
             print(
                 f'fetch_rentcast: --max-calls ({self.max_calls}) reached; '
                 f'additional pages remain for {truncated}',
-                file=sys.stderr,
+                file=sys.stderr, flush=True,
             )
         return rows, calls_by_city, raw_by_city
 
@@ -384,7 +421,14 @@ class RentCastClient:
                 limit=limit,
                 offset=offset,
             )
-            batch = self.get(path, params)
+            try:
+                batch = self.get(path, params, raise_on_transient=bool(rows))
+            except RentCastTransientError as e:
+                print(
+                    f'fetch_rentcast: warning: {e} at offset={offset}; keeping {len(rows)} rows already fetched.',
+                    file=sys.stderr, flush=True,
+                )
+                break
             if batch is None:
                 break
             calls += 1
@@ -398,9 +442,24 @@ class RentCastClient:
             print(
                 f'fetch_rentcast: --max-calls ({self.max_calls}) reached during radius query on {path} '
                 f'at offset={offset}; additional pages may remain.',
-                file=sys.stderr,
+                file=sys.stderr, flush=True,
             )
         return rows, calls
+
+
+def sold_date_chunks(sold_days, chunk_size=90):
+    """Split large lookback windows into RentCast saleDateRange strings (e.g. '*:90', '91:180', '181:270', '271:365')."""
+    if sold_days <= chunk_size:
+        return [str(sold_days)]
+    chunks = []
+    start = 0
+    while start < sold_days:
+        end = min(start + chunk_size, sold_days)
+        if sold_days - end <= 15:
+            end = sold_days
+        chunks.append(f'*:{end}' if start == 0 else f'{start + 1}:{end}')
+        start = end
+    return chunks
 
 
 def is_in_market_county(rec, market, cities_lower):
@@ -515,8 +574,8 @@ def main():
                    help='Lookback window in days for sold comps (use 365 for initial backfill)')
     p.add_argument('--address', default=os.environ.get('TARGET_ADDRESS', '').strip() or None,
                    help='Ad-hoc single-address lookup (1 API call)')
-    p.add_argument('--max-calls', type=int, default=int(os.environ.get('MAX_RENTCAST_CALLS', '15')),
-                   help='Hard per-run API call cap to protect free tier (default: 15)')
+    p.add_argument('--max-calls', type=int, default=int(os.environ.get('MAX_RENTCAST_CALLS', '20')),
+                   help='Hard per-run API call cap to protect free tier (default: 20)')
     p.add_argument('--dry-run', action='store_true', help='Print planned API calls without making requests')
     args = p.parse_args()
 
@@ -630,16 +689,27 @@ def main():
 
         if args.mode in ('sold', 'all'):
             if use_radius:
-                raw_sold, radius_calls = client.get_paginated_by_radius(
-                    '/properties',
-                    center['lat'],
-                    center['lon'],
-                    center['radius_miles'],
-                    {'saleDateRange': args.sold_days, 'propertyType': PROPERTY_TYPES},
-                )
+                chunks = sold_date_chunks(args.sold_days, chunk_size=90)
+                raw_sold = []
+                sold_calls = {}
+                for rng in chunks:
+                    if client.calls_used >= client.max_calls:
+                        break
+                    chunk_raw, chunk_calls = client.get_paginated_by_radius(
+                        '/properties',
+                        center['lat'],
+                        center['lon'],
+                        center['radius_miles'],
+                        {'saleDateRange': rng, 'propertyType': PROPERTY_TYPES},
+                    )
+                    raw_sold.extend(chunk_raw)
+                    sold_calls[rng] = chunk_calls
+                    print(
+                        f'fetch_rentcast: sold chunk {rng}: raw={len(chunk_raw)}, calls={chunk_calls}',
+                        file=sys.stderr, flush=True,
+                    )
                 in_county = [r for r in raw_sold if is_in_market_county(r, market, target_cities_lower)]
                 sold_rows = filter_market_rows([sold_to_row(r) for r in in_county], None)
-                sold_calls = {'radius': radius_calls}
                 sold_raw_by_city = {}
                 for r in sold_rows:
                     c = r.get('CITY') or 'Unknown'
