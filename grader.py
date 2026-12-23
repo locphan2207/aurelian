@@ -270,6 +270,52 @@ def zip_rent_base(z, city):
     return base, yoy
 
 
+# ---------- HUD Small Area Fair Market Rents (SAFMR) by ZIP & bedrooms ----------
+hud_safmr = {}
+hud_safmr_fy = 'FY2026'
+hud_safmr_path = os.path.join(HERE, 'data', 'hud_safmr.json')
+if os.path.exists(hud_safmr_path):
+    with open(hud_safmr_path) as f:
+        _hud_doc = json.load(f)
+    hud_safmr_fy = str(_hud_doc.get('fiscal_year') or 'FY2026')
+    for zcode, br_map in (_hud_doc.get('zips') or {}).items():
+        if isinstance(br_map, dict):
+            hud_safmr[str(zcode).zfill(5)] = {str(k): float(v) for k, v in br_map.items() if v}
+
+city_safmr = {}
+for city, zset in city_zips.items():
+    br_meds = {}
+    for br in ('0', '1', '2', '3', '4'):
+        vals = [hud_safmr[z][br] for z in zset if z in hud_safmr and br in hud_safmr[z]]
+        if vals:
+            br_meds[br] = st.median(vals)
+    if br_meds:
+        city_safmr[city] = br_meds
+
+OC_SAFMR_MED = {}
+for br in ('0', '1', '2', '3', '4'):
+    vals = [m[br] for m in hud_safmr.values() if br in m]
+    if vals:
+        OC_SAFMR_MED[br] = st.median(vals)
+
+
+def hud_safmr_lookup(z, city, beds):
+    """Return HUD SAFMR monthly rent for (zip, city, beds), or None if HUD data is absent."""
+    br_map = hud_safmr.get(z) or city_safmr.get(city) or OC_SAFMR_MED
+    if not br_map:
+        return None
+    b = int(round(beds)) if beds is not None else 3
+    if b <= 0:
+        return br_map.get('0') or br_map.get('1')
+    if b <= 4:
+        return br_map.get(str(b))
+    # HUD official rule: +15% per extra bedroom above 4BR (capped at 6BR)
+    base4 = br_map.get('4')
+    if not base4:
+        return None
+    return base4 * (1.0 + 0.15 * min(b - 4, 2))
+
+
 # ---------- Freddie Mac PMMS 30-yr mortgage rates (optional) ----------
 PMMS_DATES, PMMS_RATES = [], []
 pmms_path = os.path.join(HERE, 'data', 'pmms_history.csv')
@@ -793,18 +839,21 @@ def calc_monthly(price, rate_pct, hoa=0, flood_ins_mo=0):
     return pi + tax + HOME_INS_MO + (hoa or 0.0) + (flood_ins_mo or 0.0)
 
 
-def solve_breakeven_rate(price, total_rent, hoa=0, flood_ins_mo=0):
-    """Annual mortgage rate (%) where monthly ownership cost equals total monthly rent."""
+def solve_breakeven_rate(price, total_rent, hoa=0, flood_ins_mo=0, adu_build_cost=0):
+    """Annual mortgage rate (%) where monthly ownership cost (plus any ADU loan) equals total monthly rent."""
     if not price or price <= 0 or not total_rent or total_rent <= 0:
         return None
-    if calc_monthly(price, 1.0, hoa, flood_ins_mo) > total_rent:
+    adu_cost = float(adu_build_cost or 0.0)
+    def total_at(rate_pct):
+        return calc_monthly(price, rate_pct, hoa, flood_ins_mo) + (adu_cost * pmt_factor(rate_pct) if adu_cost > 0 else 0.0)
+    if total_at(1.0) > total_rent:
         return None
-    if calc_monthly(price, 12.0, hoa, flood_ins_mo) <= total_rent:
+    if total_at(12.0) <= total_rent:
         return 12.0
     lo, hi = 1.0, 12.0
     for _ in range(28):
         mid = 0.5 * (lo + hi)
-        if calc_monthly(price, mid, hoa, flood_ins_mo) <= total_rent:
+        if total_at(mid) <= total_rent:
             lo = mid
         else:
             hi = mid
@@ -1499,14 +1548,11 @@ for h in active:
         disc_pct = clip(disc_pct, 1.5, 8.5)
         offer = round(anchor * (1.0 - disc_pct / 100.0), -3)
         offer_discount_pct = round(max(0.0, (h['price'] - offer) / h['price'] * 100.0), 1)
-        walk_away = round(v['value'] * 1.02, -3)
         monthly_offer = round(calc_monthly(offer, RATE_NOW, h['hoa'], flood_ins_mo), -1)
         ceiling_estimate = round(v['ceiling'], -3)
-        net_flip_headroom = round(0.93 * ceiling_estimate - offer, -3)
-        flip_headroom_pct = round((ceiling_estimate - offer) / offer * 100.0, 1) if offer > 0 else None
     else:
-        offer = offer_discount_pct = walk_away = monthly_offer = None
-        ceiling_estimate = net_flip_headroom = flip_headroom_pct = None
+        offer = offer_discount_pct = monthly_offer = None
+        ceiling_estimate = None
 
     dom = h['dom']
     over_pct = ((h['price'] - v['value']) / v['value']) if v else 0.0
@@ -1553,14 +1599,31 @@ for h in active:
             f"to put ${buydown_credit:,.0f} toward lowering your loan rate to {buydown_rate:.2f}%."
         )
 
-    # Rental & ADU economics
+    # Rental & ADU economics (HUD SAFMR by ZIP + bedrooms, with ZORI rough-guess fallback)
     base_rent, zip_rent_growth_pct = zip_rent_base(h['zip'], h['city'])
-    if base_rent:
+    hud_rent = hud_safmr_lookup(h['zip'], h['city'], h['beds'])
+    if hud_rent:
+        # Across 18 OC houses, HUD 40th-pct gross rent closely matches asking rent (median ratio 1.001).
+        # Townhouses lack the detached-house premium, so scale by 0.92.
+        adj_hud = hud_rent * (1.0 if h['type'] == 'SFR' else 0.92)
+        rent_house = round(adj_hud / 50.0) * 50
+        rent_house_low = round(adj_hud * 0.88 / 50.0) * 50
+        rent_house_high = round(adj_hud * 1.12 / 50.0) * 50
+        rent_source = f'hud_safmr_{hud_safmr_fy.lower()}'
+        rent_is_rough_guess = False
+    elif base_rent:
         size_rent_scale = (clip(h['sqft'], 800.0, 3500.0) / 1800.0) ** 0.35
         type_rent_scale = 1.0 if h['type'] == 'SFR' else 0.88
-        rent_house = round(base_rent * size_rent_scale * type_rent_scale / 50.0) * 50
+        raw_zori = base_rent * size_rent_scale * type_rent_scale
+        rent_house = round(raw_zori / 50.0) * 50
+        rent_house_low = round(raw_zori * 0.85 / 50.0) * 50
+        rent_house_high = round(raw_zori * 1.15 / 50.0) * 50
+        rent_source = 'zori_fallback'
+        rent_is_rough_guess = True
     else:
-        rent_house = None
+        rent_house = rent_house_low = rent_house_high = None
+        rent_source = None
+        rent_is_rough_guess = True
 
     detached_sqft = t.get('detached_struct_sqft')
     adu_eligible = (
@@ -1572,15 +1635,23 @@ for h in active:
     )
     if adu_eligible:
         adu_build_cost = 125000 if (detached_sqft is not None and detached_sqft >= 220) else 250000
-        rent_adu = round(((rent_house * 0.62) if rent_house else 2400.0) / 50.0) * 50
+        adu_1br = hud_safmr_lookup(h['zip'], h['city'], 1)
+        if adu_1br:
+            rent_adu = round((adu_1br * 0.90) / 50.0) * 50
+        else:
+            rent_adu = round(((rent_house * 0.62) if rent_house else 2400.0) / 50.0) * 50
+        adu_loan_monthly = round(adu_build_cost * pmt_factor(RATE_NOW), -1)
     else:
         adu_build_cost = None
         rent_adu = None
+        adu_loan_monthly = None
 
     ref_monthly = monthly_offer if monthly_offer is not None else monthly_now
     if rent_house is not None and rent_adu is not None:
-        net_monthly_with_adu = round(ref_monthly - rent_house - rent_adu)
-        breakeven_rate = solve_breakeven_rate(base_price, rent_house + rent_adu, h['hoa'], flood_ins_mo)
+        net_monthly_with_adu = round(ref_monthly + (adu_loan_monthly or 0.0) - rent_house - rent_adu)
+        breakeven_rate = solve_breakeven_rate(
+            base_price, rent_house + rent_adu, h['hoa'], flood_ins_mo, adu_build_cost or 0
+        )
     elif rent_house is not None:
         net_monthly_with_adu = None
         breakeven_rate = solve_breakeven_rate(base_price, rent_house, h['hoa'], flood_ins_mo)
@@ -1622,9 +1693,6 @@ for h in active:
         'comps': v['comps'] if v else None,
         'offer': offer,
         'offer_discount_pct': offer_discount_pct,
-        'walk_away': walk_away,
-        'flip_headroom_pct': flip_headroom_pct,
-        'net_flip_headroom': net_flip_headroom,
         'raw_score': raw_score,
         'score': score,
         'cap_reason': cap_reason,
@@ -1684,8 +1752,13 @@ for h in active:
         'bargain_leverage': bargain_leverage,
         'bargain_note': bargain_note,
         'rent_house': rent_house,
+        'rent_house_low': rent_house_low,
+        'rent_house_high': rent_house_high,
+        'rent_source': rent_source,
+        'rent_is_rough_guess': rent_is_rough_guess,
         'rent_adu': rent_adu,
         'adu_build_cost': adu_build_cost,
+        'adu_loan_monthly': adu_loan_monthly,
         'net_monthly_with_adu': net_monthly_with_adu,
         'breakeven_rate': breakeven_rate,
         'zip_rent_growth_pct': zip_rent_growth_pct,

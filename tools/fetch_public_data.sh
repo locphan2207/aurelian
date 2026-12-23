@@ -20,6 +20,7 @@ fetch_optional() {
 
 curl -sSfL -o data/zhvi_sfr.csv https://files.zillowstatic.com/research/public_csvs/zhvi/Zip_zhvi_uc_sfr_tier_0.33_0.67_sm_sa_month.csv
 fetch_optional data/zori.csv https://files.zillowstatic.com/research/public_csvs/zori/Zip_zori_uc_sfrcondomfr_sm_month.csv "Zillow ZORI rents"
+python3 tools/fetch_hud_safmr.py || echo "fetch_public_data: fetch_hud_safmr.py skipped" >&2
 fetch_optional data/pmms_history.csv https://www.freddiemac.com/pmms/docs/PMMS_history.csv "Freddie Mac PMMS mortgage rates"
 
 T=tools/fetch_arcgis.py; CA=https://services.gis.ca.gov/arcgis/rest/services; DOC=https://gis.conservation.ca.gov/server/rest/services

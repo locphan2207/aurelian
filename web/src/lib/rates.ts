@@ -35,6 +35,17 @@ export function sanitizeRateNote(raw: string | null | undefined): string {
 }
 
 /**
+ * Standard 30-year fixed monthly P&I payment on a borrowed principal amount.
+ */
+export function estimateLoanMonthly(principal: number, annualRatePct: number): number {
+  if (!Number.isFinite(principal) || principal <= 0) return 0;
+  const r = annualRatePct / 100 / 12;
+  const n = 360;
+  const pi = r > 0 ? (principal * (r * (1 + r) ** n)) / ((1 + r) ** n - 1) : principal / n;
+  return Math.round(pi / 10) * 10;
+}
+
+/**
  * Standard 30-year fixed monthly ownership cost:
  * 20% down, P&I + 1.15% CA property tax + home insurance + HOA + flood insurance.
  */
@@ -52,6 +63,38 @@ export function estimateMonthlyCost(
   const tax = (price * CA_TAX_RATE) / 12;
   const total = pi + tax + HOME_INS_MO + (hoa ?? 0) + (floodInsMo ?? 0);
   return Math.round(total / 10) * 10;
+}
+
+/**
+ * Annual mortgage rate (%) where monthly ownership cost (including any ADU loan) equals total rent.
+ */
+export function solveBreakevenRate(
+  price: number,
+  totalRent: number,
+  hoa: number | null | undefined = 0,
+  floodInsMo: number | null | undefined = 0,
+  aduBuildCost: number | null | undefined = 0,
+): number | null {
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(totalRent) || totalRent <= 0) {
+    return null;
+  }
+  const aduCost = aduBuildCost != null && aduBuildCost > 0 ? aduBuildCost : 0;
+  const totalAt = (rate: number) =>
+    estimateMonthlyCost(price, rate, hoa, floodInsMo) +
+    (aduCost > 0 ? estimateLoanMonthly(aduCost, rate) : 0);
+  if (totalAt(1.0) > totalRent) return null;
+  if (totalAt(12.0) <= totalRent) return 12.0;
+  let lo = 1.0;
+  let hi = 12.0;
+  for (let i = 0; i < 28; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (totalAt(mid) <= totalRent) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return Math.round(lo * 10) / 10;
 }
 
 export function normalizeBargainLevel(listing: GradeListing): BargainLevel {
@@ -96,7 +139,8 @@ export interface RateInsights {
   monthlyNow: number;
   monthlyLowRate: number;
   offerPrice: number | null;
-  walkAway: number | null;
+  estimateLow: number | null;
+  estimateHigh: number | null;
   offerDiscountPct: number | null;
   monthlyOfferNow: number | null;
   monthlyOfferLow: number | null;
@@ -111,13 +155,17 @@ export interface RateInsights {
   bargainLabel: string;
   bargainNote: string;
   rentHouse: number | null;
+  rentHouseLow: number | null;
+  rentHouseHigh: number | null;
+  rentIsRoughGuess: boolean;
   rentAdu: number | null;
   aduBuildCost: number | null;
+  aduLoanMonthlyNow: number | null;
+  aduLoanMonthlyLow: number | null;
   netMonthlyWithAdu: number | null;
+  netMonthlyWithAduLow: number | null;
   breakevenRate: number | null;
   ceilingEstimate: number | null;
-  netFlipHeadroom: number | null;
-  flipHeadroomPct: number | null;
 }
 
 export function computeRateInsights(listing: GradeListing): RateInsights {
@@ -149,11 +197,23 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
         ? Math.round(Math.min(listing.asking, listing.estimate * 0.96) / 1000) * 1000
         : null;
 
-  const walkAway =
-    listing.walk_away != null && listing.walk_away > 0
-      ? Math.round(listing.walk_away)
+  const missPct =
+    listing.miss_pct != null && listing.miss_pct > 0
+      ? Math.round(listing.miss_pct * 10) / 10
+      : DEFAULT_MISS_PCT;
+
+  const estimateLow =
+    listing.estimate_low != null && listing.estimate_low > 0
+      ? Math.round(listing.estimate_low)
       : listing.estimate != null && listing.estimate > 0
-        ? Math.round((listing.estimate * 1.02) / 1000) * 1000
+        ? Math.round((listing.estimate * (1 - missPct / 100)) / 1000) * 1000
+        : null;
+
+  const estimateHigh =
+    listing.estimate_high != null && listing.estimate_high > 0
+      ? Math.round(listing.estimate_high)
+      : listing.estimate != null && listing.estimate > 0
+        ? Math.round((listing.estimate * (1 + missPct / 100)) / 1000) * 1000
         : null;
 
   const offerDiscountPct =
@@ -175,11 +235,6 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
       ? estimateMonthlyCost(offerPrice, rateLow, listing.hoa, floodInsMo)
       : null;
 
-  const missPct =
-    listing.miss_pct != null && listing.miss_pct > 0
-      ? Math.round(listing.miss_pct * 10) / 10
-      : DEFAULT_MISS_PCT;
-
   const basePrice = offerPrice ?? listing.asking;
   const sellerCredit =
     listing.buydown_credit != null && listing.buydown_credit > 0
@@ -197,6 +252,7 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
       : estimateMonthlyCost(basePrice, loweredRate, listing.hoa, floodInsMo);
 
   const refMonthly = monthlyOfferNow ?? monthlyNow;
+  const refMonthlyLow = monthlyOfferLow ?? monthlyLowRate;
   const creditMonthlySave = Math.max(0, Math.round(refMonthly - monthlyWithCredit));
 
   const refiMonthlySave =
@@ -240,31 +296,67 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
   }
 
   const rentHouse = listing.rent_house != null && listing.rent_house > 0 ? Math.round(listing.rent_house) : null;
+  const rentHouseLow =
+    listing.rent_house_low != null && listing.rent_house_low > 0
+      ? Math.round(listing.rent_house_low)
+      : rentHouse != null
+        ? Math.round((rentHouse * 0.88) / 50) * 50
+        : null;
+  const rentHouseHigh =
+    listing.rent_house_high != null && listing.rent_house_high > 0
+      ? Math.round(listing.rent_house_high)
+      : rentHouse != null
+        ? Math.round((rentHouse * 1.12) / 50) * 50
+        : null;
+  const rentIsRoughGuess =
+    listing.rent_is_rough_guess != null
+      ? Boolean(listing.rent_is_rough_guess)
+      : listing.rent_source == null;
+
   const rentAdu = listing.rent_adu != null && listing.rent_adu > 0 ? Math.round(listing.rent_adu) : null;
   const aduBuildCost = listing.adu_build_cost != null && listing.adu_build_cost > 0 ? Math.round(listing.adu_build_cost) : null;
 
+  const aduLoanMonthlyNow =
+    listing.adu_loan_monthly != null && listing.adu_loan_monthly > 0
+      ? Math.round(listing.adu_loan_monthly)
+      : aduBuildCost != null
+        ? estimateLoanMonthly(aduBuildCost, rateNow)
+        : null;
+  const aduLoanMonthlyLow =
+    aduBuildCost != null ? estimateLoanMonthly(aduBuildCost, rateLow) : null;
+
+  // Only trust stored net_monthly_with_adu / breakeven_rate when adu_loan_monthly is present
+  // (or there is no ADU build cost), so older Firestore docs still include the ADU loan payment.
+  const hasServerAduLoan = listing.adu_loan_monthly != null && listing.adu_loan_monthly > 0;
   const netMonthlyWithAdu =
-    listing.net_monthly_with_adu != null
+    hasServerAduLoan && listing.net_monthly_with_adu != null
       ? Math.round(listing.net_monthly_with_adu)
       : rentHouse != null && rentAdu != null
-        ? Math.round(refMonthly - rentHouse - rentAdu)
+        ? Math.round(refMonthly + (aduLoanMonthlyNow ?? 0) - rentHouse - rentAdu)
         : null;
 
-  const breakevenRate =
-    listing.breakeven_rate != null && listing.breakeven_rate > 0
-      ? Math.round(listing.breakeven_rate * 10) / 10
+  const netMonthlyWithAduLow =
+    rentHouse != null && rentAdu != null
+      ? Math.round(refMonthlyLow + (aduLoanMonthlyLow ?? 0) - rentHouse - rentAdu)
       : null;
+
+  const breakevenRate =
+    (hasServerAduLoan || aduBuildCost == null) && listing.breakeven_rate != null && listing.breakeven_rate > 0
+      ? Math.round(listing.breakeven_rate * 10) / 10
+      : rentHouse != null
+        ? solveBreakevenRate(
+            basePrice,
+            rentHouse + (rentAdu ?? 0),
+            listing.hoa,
+            floodInsMo,
+            rentAdu != null ? aduBuildCost : 0,
+          )
+        : null;
 
   const ceilingEstimate =
     listing.ceiling_estimate != null && listing.ceiling_estimate > 0
       ? Math.round(listing.ceiling_estimate)
       : null;
-
-  const netFlipHeadroom =
-    listing.net_flip_headroom != null ? Math.round(listing.net_flip_headroom) : null;
-
-  const flipHeadroomPct =
-    listing.flip_headroom_pct != null ? Math.round(listing.flip_headroom_pct * 10) / 10 : null;
 
   return {
     rateNow,
@@ -274,7 +366,8 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
     monthlyNow,
     monthlyLowRate,
     offerPrice,
-    walkAway,
+    estimateLow,
+    estimateHigh,
     offerDiscountPct,
     monthlyOfferNow,
     monthlyOfferLow,
@@ -289,12 +382,16 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
     bargainLabel,
     bargainNote,
     rentHouse,
+    rentHouseLow,
+    rentHouseHigh,
+    rentIsRoughGuess,
     rentAdu,
     aduBuildCost,
+    aduLoanMonthlyNow,
+    aduLoanMonthlyLow,
     netMonthlyWithAdu,
+    netMonthlyWithAduLow,
     breakevenRate,
     ceilingEstimate,
-    netFlipHeadroom,
-    flipHeadroomPct,
   };
 }

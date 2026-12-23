@@ -19,6 +19,9 @@ export function RateBargainCard({ listing }: RateBargainCardProps) {
   const activeRate = rateMode === 'now' ? insights.rateNow : insights.rateLow;
   const askingMonthly = rateMode === 'now' ? insights.monthlyNow : insights.monthlyLowRate;
   const offerMonthly = rateMode === 'now' ? insights.monthlyOfferNow : insights.monthlyOfferLow;
+  const activeAduLoan = rateMode === 'now' ? insights.aduLoanMonthlyNow : insights.aduLoanMonthlyLow;
+  const activeNetWithAdu =
+    rateMode === 'now' ? insights.netMonthlyWithAdu : insights.netMonthlyWithAduLow;
 
   const extras: string[] = [];
   if (listing.hoa != null && listing.hoa > 0) {
@@ -71,8 +74,12 @@ export function RateBargainCard({ listing }: RateBargainCardProps) {
           </div>
         ) : (
           <div className="rate-monthly-tile">
-            <span className="rate-monthly-label">Walk away max</span>
-            <strong className="rate-monthly-value">{fmtFullPrice(insights.walkAway)}</strong>
+            <span className="rate-monthly-label">Similar homes range</span>
+            <strong className="rate-monthly-value">
+              {insights.estimateLow != null && insights.estimateHigh != null
+                ? `${fmtFullPrice(insights.estimateLow)}–${fmtFullPrice(insights.estimateHigh)}`
+                : '—'}
+            </strong>
           </div>
         )}
       </div>
@@ -80,9 +87,6 @@ export function RateBargainCard({ listing }: RateBargainCardProps) {
       <p className="rate-assumptions">
         20% down, {fmtRate(activeRate)} 30-year loan, property tax &amp; home insurance
         {extras.length > 0 ? `, plus ${extras.join(' and ')}` : ''}.
-        {insights.walkAway != null && offerMonthly != null
-          ? ` Walk-away max: ${fmtFullPrice(insights.walkAway)}.`
-          : ''}
       </p>
 
       <div className="rate-bargain-row">
@@ -93,6 +97,14 @@ export function RateBargainCard({ listing }: RateBargainCardProps) {
       </div>
 
       <ul className="rate-tips">
+        {insights.estimateLow != null && insights.estimateHigh != null && (
+          <li className="rate-tip-item">
+            <strong>Range similar homes point to:</strong>{' '}
+            {fmtFullPrice(insights.estimateLow)} – {fmtFullPrice(insights.estimateHigh)}. Assumes
+            average condition. Online data can&apos;t confirm it.
+          </li>
+        )}
+
         <li className="rate-tip-item">
           <strong>Lower your monthly payment:</strong> Ask the seller to put{' '}
           <strong>{fmtFullPrice(insights.sellerCredit)}</strong> toward lowering your loan rate
@@ -114,30 +126,30 @@ export function RateBargainCard({ listing }: RateBargainCardProps) {
 
         {(insights.rentHouse != null || insights.rentAdu != null) && (
           <li className="rate-tip-item">
-            <strong>Rental income estimate:</strong>{' '}
-            {insights.rentHouse != null ? `Main house ~${fmtMonthly(insights.rentHouse)}` : ''}
+            <strong>
+              {insights.rentIsRoughGuess ? 'Rental income (rough guess):' : 'Rental income range:'}
+            </strong>{' '}
+            {insights.rentHouseLow != null && insights.rentHouseHigh != null
+              ? `Main house ~${fmtFullPrice(insights.rentHouseLow)}–${fmtMonthly(insights.rentHouseHigh)}`
+              : insights.rentHouse != null
+                ? `Main house ~${fmtMonthly(insights.rentHouse)}`
+                : ''}
             {insights.rentHouse != null && insights.rentAdu != null ? ' + ' : ''}
             {insights.rentAdu != null
               ? `backyard unit (ADU — a small second home in the yard you can rent out) ~${fmtMonthly(insights.rentAdu)}`
               : ''}
             .
-            {insights.breakevenRate != null
-              ? ` Rent covers the whole mortgage once loan rates drop below ${fmtRate(insights.breakevenRate)}.`
+            {insights.rentAdu != null && insights.aduBuildCost != null && activeAduLoan != null
+              ? ` Assumes borrowing ${fmtFullPrice(insights.aduBuildCost)} to build it (~${fmtMonthly(activeAduLoan)} on a 30-year loan at ${fmtRate(activeRate)}).`
               : ''}
-          </li>
-        )}
-
-        {(insights.netFlipHeadroom != null || insights.ceilingEstimate != null) && (
-          <li className="rate-tip-item">
-            <strong>Room to remodel:</strong>{' '}
-            {insights.ceilingEstimate != null
-              ? `Top renovated homes nearby sell near ${fmtFullPrice(insights.ceilingEstimate)}`
-              : 'Nearby renovated sales show'}
-            {insights.netFlipHeadroom != null
-              ? insights.netFlipHeadroom > 0
-                ? `, leaving about ${fmtFullPrice(insights.netFlipHeadroom)} in remodel room after selling costs.`
-                : `, leaving little extra room after remodel and selling costs.`
-              : '.'}
+            {activeNetWithAdu != null
+              ? activeNetWithAdu > 0
+                ? ` Net monthly after both rents & ADU loan: ~${fmtMonthly(activeNetWithAdu)} out of pocket.`
+                : ` Both rents cover the mortgage and ADU loan with ~${fmtMonthly(Math.abs(activeNetWithAdu))} left over.`
+              : ''}
+            {insights.breakevenRate != null
+              ? ` Rent covers the whole mortgage${insights.rentAdu != null && insights.aduBuildCost != null ? ' and ADU loan' : ''} once loan rates drop below ${fmtRate(insights.breakevenRate)}.`
+              : ''}
           </li>
         )}
       </ul>

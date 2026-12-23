@@ -44,11 +44,12 @@ export interface GradeListing {
   lat: number | null;
   lon: number | null;
   estimate: number | null;
+  estimate_low?: number | null;
+  estimate_high?: number | null;
   estimate_confidence: 'high' | 'medium' | 'low' | 'none' | string;
   comps_used: number;
   comps: string | CompItem[] | null;
   offer: number | null;
-  walk_away: number | null;
   score: number | null;
   label: string;
   too_cheap: boolean;
@@ -91,8 +92,6 @@ export interface GradeListing {
   cap_reason?: string | null;
   miss_pct?: number | null;
   ceiling_estimate?: number | null;
-  flip_headroom_pct?: number | null;
-  net_flip_headroom?: number | null;
   offer_discount_pct?: number | null;
   recent_flip?: boolean | null;
   rail_ft?: number | null;
@@ -116,8 +115,13 @@ export interface GradeListing {
   bargain_leverage?: 'strong' | 'moderate' | 'tight' | string | null;
   bargain_note?: string | null;
   rent_house?: number | null;
+  rent_house_low?: number | null;
+  rent_house_high?: number | null;
+  rent_source?: string | null;
+  rent_is_rough_guess?: boolean | null;
   rent_adu?: number | null;
   adu_build_cost?: number | null;
+  adu_loan_monthly?: number | null;
   net_monthly_with_adu?: number | null;
   breakeven_rate?: number | null;
   zip_rent_growth_pct?: number | null;

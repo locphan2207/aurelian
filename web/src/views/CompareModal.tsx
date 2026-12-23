@@ -422,7 +422,7 @@ export function CompareModal() {
 
                 <tr>
                   <th scope="row" className="compare-row-label">
-                    Offer / Walk-away max
+                    Suggested offer
                   </th>
                   {items.map((item, idx) => {
                     const ins = insightsByItem[idx];
@@ -430,9 +430,11 @@ export function CompareModal() {
                       <td key={item.id}>
                         <div className="compare-stack-cell">
                           <strong className="compare-offer-num">{fmtFullPrice(item.offer)}</strong>
-                          {ins.walkAway != null && (
+                          {ins.estimateLow != null && ins.estimateHigh != null && (
                             <span className="compare-sub-text">
-                              Walk away: {fmtFullPrice(ins.walkAway)}
+                              Similar homes: {fmtFullPrice(ins.estimateLow)}–
+                              {fmtFullPrice(ins.estimateHigh)}. Assumes average condition. Online
+                              data can&apos;t confirm it.
                             </span>
                           )}
                         </div>
@@ -528,10 +530,21 @@ export function CompareModal() {
                         )}
                         {(ins.rentHouse != null || ins.rentAdu != null) && (
                           <span className="compare-sub-text">
-                            Est. rent:{' '}
-                            {ins.rentHouse != null ? fmtMonthly(ins.rentHouse) : ''}
+                            {ins.rentIsRoughGuess ? 'Rent (rough guess): ' : 'Est. rent: '}
+                            {ins.rentHouseLow != null && ins.rentHouseHigh != null
+                              ? `${fmtFullPrice(ins.rentHouseLow)}–${fmtMonthly(ins.rentHouseHigh)}`
+                              : ins.rentHouse != null
+                                ? fmtMonthly(ins.rentHouse)
+                                : ''}
                             {ins.rentHouse != null && ins.rentAdu != null ? ' + ' : ''}
                             {ins.rentAdu != null ? `${fmtMonthly(ins.rentAdu)} backyard unit` : ''}
+                            {ins.rentAdu != null && ins.aduBuildCost != null
+                              ? ` (assumes borrowing ${fmtFullPrice(ins.aduBuildCost)} at ${
+                                  rateMode === 'now' ? `${ins.rateNow}%` : `${ins.rateLow}%`
+                                }: ~${fmtMonthly(
+                                  rateMode === 'now' ? ins.aduLoanMonthlyNow : ins.aduLoanMonthlyLow,
+                                )} ADU loan)`
+                              : ''}
                           </span>
                         )}
                       </td>
