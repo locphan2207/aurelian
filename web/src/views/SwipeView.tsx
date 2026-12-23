@@ -15,6 +15,7 @@ import {
   resolvePriceFlag,
   vsEstimatePct,
 } from '@/lib/format';
+import { getConditionDisplay } from '@/lib/repairs';
 import {
   AlertTriangleIcon,
   CloseIcon,
@@ -306,7 +307,17 @@ function SwipeCard({
   const gKey = gradeKey(listing.score);
   const vs = vsEstimatePct(listing.asking, listing.estimate);
   const priceFlag = resolvePriceFlag(listing);
-  const tags = getListingTags(listing).slice(0, 3);
+  const condition = getConditionDisplay(listing);
+  const conditionTag = {
+    label: condition.label,
+    variant:
+      condition.status === 'fixer'
+        ? ('caution' as const)
+        : condition.status === 'remodeled'
+          ? ('good' as const)
+          : ('neutral' as const),
+  };
+  const tags = [...getListingTags(listing).slice(0, 2), conditionTag];
   const checks = useMemo(() => getPlainChecks(listing), [listing]);
   const openYardText = formatCardOpenYard(listing);
   const newFlag = isNewToday(listing);

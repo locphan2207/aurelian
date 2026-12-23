@@ -15,6 +15,15 @@ import {
   vsEstimatePct,
 } from '@/lib/format';
 import { computeRateInsights, type RateInsights, type RateMode } from '@/lib/rates';
+import {
+  buildResaleRepairComparison,
+  CONDITION_CLUE_WORDS,
+  formatRepairRange,
+  getConditionDisplay,
+  REPAIR_CONFIG,
+  REPAIR_DISCLAIMER,
+  resolveRepairRanges,
+} from '@/lib/repairs';
 import { CHECK_META } from '@/components/allhomes/plainText';
 import {
   AlertTriangleIcon,
@@ -481,6 +490,65 @@ export function CompareModal() {
                           </span>
                           <span className="compare-sub-text">{ins.bargainNote}</span>
                         </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+
+                <tr>
+                  <th scope="row" className="compare-row-label">
+                    Condition
+                  </th>
+                  {items.map((item) => {
+                    const cond = getConditionDisplay(item);
+                    return (
+                      <td key={item.id}>
+                        <div className="compare-stack-cell">
+                          <strong>{cond.label}</strong>
+                          <span className="compare-sub-text">
+                            {cond.status === 'unknown'
+                              ? `Check listing for ${CONDITION_CLUE_WORDS.map((w) => `"${w}"`).join(', ')}.`
+                              : cond.quote
+                                ? `"${cond.quote}"`
+                                : 'From listing wording'}
+                          </span>
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+
+                <tr>
+                  <th scope="row" className="compare-row-label">
+                    Rough repair cost
+                    <em className="compare-weight">Not a quote</em>
+                  </th>
+                  {items.map((item) => {
+                    const ranges = resolveRepairRanges(item);
+                    const comparison = buildResaleRepairComparison(ranges, item.nearby_resales);
+                    const cond = getConditionDisplay(item);
+                    return (
+                      <td key={item.id}>
+                        {ranges ? (
+                          <div className="compare-stack-cell">
+                            <span>
+                              {REPAIR_CONFIG.jobs.light_update.label}:{' '}
+                              <strong>{formatRepairRange(ranges.lightLow, ranges.lightHigh)}</strong>
+                            </span>
+                            <span>
+                              {REPAIR_CONFIG.jobs.mid_range.label}:{' '}
+                              <strong>{formatRepairRange(ranges.midLow, ranges.midHigh)}</strong>
+                            </span>
+                            <span className="compare-sub-text">{REPAIR_DISCLAIMER}</span>
+                            {comparison && <span className="compare-sub-text">{comparison}</span>}
+                          </div>
+                        ) : (
+                          <span className="compare-sub-text">
+                            {cond.status === 'remodeled'
+                              ? 'Not shown (listing says remodeled)'
+                              : 'Size unavailable'}
+                          </span>
+                        )}
                       </td>
                     );
                   })}

@@ -1,0 +1,70 @@
+{
+  "market": "Orange County, CA",
+  "last_checked": "2026-12-23",
+  "rounding_step": 10000,
+  "disclaimer": "Rough guess, not a quote. Hidden problems cost extra.",
+  "condition_clue_words": [
+    "fixer",
+    "as-is",
+    "bring your contractor",
+    "completely remodeled"
+  ],
+  "jobs": {
+    "light_update": {
+      "label": "Light update",
+      "description": "Paint, flooring, light fixtures, and a cosmetic kitchen or bath refresh (no walls moved or major systems replaced)",
+      "per_sqft_low": 60,
+      "per_sqft_high": 120
+    },
+    "mid_range": {
+      "label": "Mid-range remodel",
+      "description": "New kitchen, updated bathrooms, new flooring throughout, and partial electrical or plumbing updates",
+      "per_sqft_low": 175,
+      "per_sqft_high": 300
+    }
+  },
+  "sources": [
+    {
+      "name": "Benitez Contractors — Whole Home Renovations in Orange County (2026)",
+      "url": "https://benitezcontractors.com/services/whole-home-renovations",
+      "light_per_sqft": "$60-$120/sq ft (cosmetic refresh, no walls or systems)",
+      "mid_per_sqft": "$175-$300/sq ft (new kitchen, updated baths, flooring, partial electrical/layout)"
+    },
+    {
+      "name": "Premier Builders Group — Whole Home Remodel Cost Orange County 2026 Price Guide",
+      "url": "https://www.premierbuildersgrp.com/post/whole-home-remodel-cost-orange-county-2026-price-guide",
+      "light_per_sqft": "$60-$100/sq ft ($150K-$250K on a 2,500 sq ft cosmetic refresh)",
+      "mid_per_sqft": "$150-$450+/sq ft full OC renovations ($250K-$450K mid-to-high-end on 2,500 sq ft)"
+    },
+    {
+      "name": "Alpha Construction — California Construction Cost Index 2026 (LA / SoCal)",
+      "url": "https://alphaconstruction-ca.com/resources/california-cost-index-2026",
+      "light_per_sqft": "Not listed separately",
+      "mid_per_sqft": "$175-$295/sq ft whole-home remodel (plus soft costs for design and permits)"
+    },
+    {
+      "name": "Joelle Uzyel — Los Angeles / SoCal Home Renovation Cost Report (Nov 2026)",
+      "url": "https://joelleuzyel.com/lifestyle/trend-report/home-renovation-cost-los-angeles",
+      "light_per_sqft": "$80-$140/sq ft cosmetic whole-home work",
+      "mid_per_sqft": "$175-$280/sq ft mid-range full renovation"
+    },
+    {
+      "name": "GreatBuildz & Tixan Construction — Orange County Whole House Remodel Guides (2026)",
+      "url": "https://www.greatbuildz.com/blog/orange-county-whole-house-remodel-tips/",
+      "light_per_sqft": "$100-$300/sq ft overall OC whole-house range",
+      "mid_per_sqft": "$100-$300/sq ft overall OC whole-house range"
+    },
+    {
+      "name": "Sweeten — Home Remodel Cost Per Sq Ft in Los Angeles (Nov 2026) & JLC 2025 Cost vs. Value (LA)",
+      "url": "https://sweeten.com/renovation-cost-guides/home-renovation-costs-per-square-foot-in-los-angeles/",
+      "light_per_sqft": "Starts around $125/sq ft for vetted SoCal full-home contractors",
+      "mid_per_sqft": "$125-$500+/sq ft; JLC 2025 LA midrange kitchen avg $86K + midrange bath $27K"
+    },
+    {
+      "name": "HomeGuide & Angi — National / LA Home Renovation Cost Guides (2026)",
+      "url": "https://homeguide.com/costs/home-renovation-costs",
+      "light_per_sqft": "$15-$60/sq ft national ($20-$95/sq ft LA basic) — lower than licensed OC contractors",
+      "mid_per_sqft": "$70-$150/sq ft national gut — lower than licensed OC labor and permit costs"
+    }
+  ]
+}

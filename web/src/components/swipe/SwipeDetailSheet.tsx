@@ -22,6 +22,7 @@ import {
   InfoIcon,
   MapIcon,
 } from '@/components/Icons';
+import { ConditionRepairsCard } from '@/components/ConditionRepairsCard';
 import { RateBargainCard } from '@/components/RateBargainCard';
 import { ScoreChecksSection } from '@/components/ScoreChecksSection';
 import {
@@ -193,6 +194,8 @@ export function SwipeDetailSheet({
           </div>
 
           <RateBargainCard listing={listing} />
+
+          <ConditionRepairsCard listing={listing} />
 
           <div className="swipe-sheet-yard">
             <div className="swipe-sheet-yard-top">
