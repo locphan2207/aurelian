@@ -31,6 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from tools.address import assign_canonical_keys, dedupe_sales, norm_addr
+from tools.rent import estimate_hud_house_rent
 from tools.repairs import estimate_repairs
 from tools.resales import dedupe_latest_sales_before, find_nearby_resales, pair_repeat_sales
 
@@ -1615,13 +1616,12 @@ for h in active:
     base_rent, zip_rent_growth_pct = zip_rent_base(h['zip'], h['city'])
     hud_rent = hud_safmr_lookup(h['zip'], h['city'], h['beds'])
     if hud_rent:
-        # Across 18 OC houses, HUD 40th-pct gross rent closely matches asking rent (median ratio 1.001).
-        # Townhouses lack the detached-house premium, so scale by 0.92.
-        adj_hud = hud_rent * (1.0 if h['type'] == 'SFR' else 0.92)
-        rent_house = round(adj_hud / 50.0) * 50
-        rent_house_low = round(adj_hud * 0.88 / 50.0) * 50
-        rent_house_high = round(adj_hud * 1.12 / 50.0) * 50
-        rent_source = f'hud_safmr_{hud_safmr_fy.lower()}'
+        # HUD 40th-pct gross rent adjusted for townhouse (0.92x) and house size
+        # via clip((sqft / ref_sqft(beds))^0.5, 0.80, 1.25), keeping the +/-12% range.
+        rent_house, rent_house_low, rent_house_high, _ = estimate_hud_house_rent(
+            hud_rent, h['type'], h['sqft'], h['beds']
+        )
+        rent_source = f'hud_safmr_{hud_safmr_fy.lower()}_size'
         rent_is_rough_guess = False
     elif base_rent:
         size_rent_scale = (clip(h['sqft'], 800.0, 3500.0) / 1800.0) ** 0.35
