@@ -146,21 +146,47 @@ class TestAddressParsingAndMatching(unittest.TestCase):
             )
         )
 
-        # Wildly different sqft on fuzzy/missing-suffix match
+        # Wildly different sqft on fuzzy/missing-suffix match (when coords are loose/missing)
         self.assertFalse(
             addresses_match(
-                _rec('9465 Ellis', sqft=1200, beds=3),
-                _rec('9465 Ellis Ave', sqft=2600, beds=3),
+                _rec('9465 Ellis', lat=None, lon=None, sqft=1200, beds=3),
+                _rec('9465 Ellis Ave', lat=None, lon=None, sqft=2600, beds=3),
             )
         )
 
-        # Wildly different beds on fuzzy/missing-suffix match
+        # Wildly different beds on fuzzy/missing-suffix match (when coords are loose/missing)
         self.assertFalse(
             addresses_match(
-                _rec('9465 Ellis', sqft=1600, beds=2),
-                _rec('9465 Ellis Ave', sqft=1650, beds=5),
+                _rec('9465 Ellis', lat=None, lon=None, sqft=1600, beds=2),
+                _rec('9465 Ellis Ave', lat=None, lon=None, sqft=1650, beds=5),
             )
         )
+
+        # Tight same-parcel coordinates (<= 0.03 mi) confirm match even if MLS vs county sqft/beds differ
+        self.assertTrue(
+            addresses_match(
+                _rec('17565 Santa Monica', lat=33.7000, lon=-117.9600, sqft=2402, beds=5),
+                _rec('17565 Santa Monica Cir', lat=33.70001, lon=-117.96001, sqft=1448, beds=3),
+            )
+        )
+
+    def test_real_oc_variants_and_distant_same_string_parcels(self):
+        # Optional leading directional
+        self.assertTrue(addresses_match(_rec('12571 W Hilton St'), _rec('12571 Hilton St')))
+        # Conflicting explicit directionals NEVER match
+        self.assertFalse(addresses_match(_rec('100 E Main St'), _rec('100 W Main St')))
+
+        # Suffix-as-street-word ("Beach Ter" vs "Beach Terrace Dr") and "Bch" -> "Beach"
+        self.assertTrue(addresses_match(_rec('13282 Beach Ter'), _rec('13282 Beach Terrace Dr')))
+        self.assertTrue(addresses_match(_rec('8891 Pebble Bch'), _rec('8891 Pebble Beach Cir')))
+
+        # Two distant parcels with the exact same truncated address ("7 Via" 2.2 mi apart)
+        # MUST receive distinct addr_keys so they are never paired as a resale.
+        p1 = _rec('7 Via', 'Rancho Santa Margarita', date(2026, 2, 9), 915_000, lat=33.649092, lon=-117.578355, sqft=993)
+        p2 = _rec('7 Via', 'Rancho Santa Margarita', date(2026, 8, 20), 1_525_000, lat=33.646565, lon=-117.616611, sqft=3003)
+        assign_canonical_keys([p1, p2])
+        self.assertNotEqual(p1['addr_key'], p2['addr_key'])
+        self.assertEqual(resales.pair_repeat_sales([p1, p2]), [])
 
 
 class TestCrossSourceSaleDeduplication(unittest.TestCase):

@@ -68,6 +68,7 @@ export interface GradeListing {
   comps_used: number;
   comps: string | CompItem[] | null;
   nearby_resales?: NearbyResale[];
+  recent_sales_gap?: boolean | null;
   condition?: ListingCondition;
   condition_quote?: string | null;
   repair_light_low?: number | null;

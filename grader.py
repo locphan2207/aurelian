@@ -190,13 +190,15 @@ def load():
 
 
 raw_sold, active, SOURCES = load()
-# Cities covered by a recent Redfin sold file (within 180 days of TODAY).
+# Cities covered by a dedicated recent Redfin sold file (>= 50 sales within 180 days of
+# TODAY, filtering out small border-bleed counts from neighboring city downloads).
 # Cities without a recent Redfin file rely on county records (which lag 2-4 months).
-REDFIN_SOLD_CITIES = {
+_REDFIN_RECENT_BY_CITY = Counter(
     h['city']
     for h in raw_sold
     if h.get('city') and 'redfin' in (h.get('sources') or []) and (TODAY - h['date']).days <= 180
-}
+)
+REDFIN_SOLD_CITIES = {city for city, cnt in _REDFIN_RECENT_BY_CITY.items() if cnt >= 50}
 tags_path = os.path.join(HERE, 'geo', 'tags.json')
 TAGS = json.load(open(tags_path)) if os.path.exists(tags_path) else {}
 for h in raw_sold + active:

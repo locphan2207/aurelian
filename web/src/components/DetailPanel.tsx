@@ -309,6 +309,15 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
 
           <section className="detail-comps" aria-label="Sold nearby">
             <span className="detail-comps-title">Sold nearby</span>
+            {listing.recent_sales_gap && (
+              <p className="detail-sales-gap-note" role="note">
+                <InfoIcon size={14} />
+                <span>
+                  Recent sales may be missing — county records for {listing.city || 'this city'} can
+                  lag 2–4 months.
+                </span>
+              </p>
+            )}
             {comps.length > 0 ? (
               <ul className="detail-comps-list">
                 {comps.map((comp) => (
@@ -358,7 +367,7 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
               </ul>
             ) : (
               <p className="detail-comps-empty">
-                No nearby homes bought and resold within 12 months in our sales records yet.
+                No nearby homes bought and resold within 12 months in our public sales records yet.
               </p>
             )}
           </section>

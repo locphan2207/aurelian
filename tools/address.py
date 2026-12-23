@@ -69,14 +69,44 @@ DIRECTIONALS = {
     'sw': 'sw', 'southwest': 'sw',
 }
 
+SUFFIX_FULL_WORDS = {
+    'ter': 'terrace',
+    'pk': 'park',
+    'hl': 'hill',
+    'vw': 'view',
+    'rdg': 'ridge',
+    'cyn': 'canyon',
+    'vly': 'valley',
+    'grv': 'grove',
+    'vis': 'vista',
+    'hts': 'heights',
+    'grn': 'green',
+    'mnr': 'manor',
+    'plz': 'plaza',
+    'hbr': 'harbor',
+    'est': 'estate',
+    'mdw': 'meadow',
+    'knl': 'knoll',
+    'gln': 'glen',
+    'cv': 'cove',
+    'pt': 'point',
+}
+
+STREET_WORD_EXPANSIONS = {
+    'mt': 'mount',
+    'ft': 'fort',
+    'bch': 'beach',
+}
+
 UNIT_KEYWORDS = {'unit', 'apt', 'apartment', 'ste', 'suite', 'spc', 'space', 'bldg', 'building', 'lot', 'fl', 'floor', 'rm', 'room'}
 
 # Distance / physical confirmation tolerances
 MAX_EXACT_DIST_MI = 0.20      # Exact street+suffix match still rejected if > 0.20 mi apart
 MAX_FUZZY_DIST_MI = 0.10      # Missing suffix or truncated street requires <= 0.10 mi (~528 ft)
-MAX_SQFT_DIFF_ABS = 250.0     # Allow minor county vs MLS sqft rounding
+TIGHT_PARCEL_DIST_MI = 0.03   # <= ~158 ft = same physical parcel (tolerates MLS vs county sqft/beds diff)
+MAX_SQFT_DIFF_ABS = 250.0     # Allow minor county vs MLS sqft rounding when coords are missing/loose
 MAX_SQFT_DIFF_PCT = 0.15      # Or within 15% of larger sqft
-MAX_BEDS_DIFF = 1.0           # Allow ±1 bed discrepancy (e.g. den/office)
+MAX_BEDS_DIFF = 1.0           # Allow ±1 bed discrepancy when coords are missing/loose
 MIN_TRUNCATED_PREFIX_LEN = 5  # Minimum alnum length for prefix/cut-off street match (e.g. "redriv" = 6)
 
 # Same-sale deduplication tolerances (recording lag vs close date)
@@ -93,9 +123,16 @@ class ParsedAddress:
     suffix: str
     unit: str
     raw_norm: tuple
+    direction: str = ''
 
     @property
     def full_street(self) -> str:
+        return self.street + self.suffix
+
+    @property
+    def expanded_street(self) -> str:
+        if self.suffix and self.suffix in SUFFIX_FULL_WORDS:
+            return self.street + SUFFIX_FULL_WORDS[self.suffix]
         return self.street + self.suffix
 
     @property
@@ -165,10 +202,7 @@ def parse_address(addr, city='') -> ParsedAddress:
     while i < len(tokens):
         t = tokens[i]
         if t == '#' or t in UNIT_KEYWORDS:
-            # Capture the unit identifier (all remaining tokens after explicit unit marker,
-            # or the immediate next token if more street tokens follow).
             if i + 1 < len(tokens):
-                # Join remaining tokens if unit is at the end (e.g. "unit 2 b" -> "2b")
                 unit_val = ''.join(tokens[i + 1:])
                 unit = unit_val if not unit else unit
                 break
@@ -179,24 +213,23 @@ def parse_address(addr, city='') -> ParsedAddress:
     tokens = cleaned
 
     # 3. Check for trailing unit designator AFTER a street suffix (e.g. "1234 Main St A" or "1234 Main St 202")
-    # Be careful NOT to treat a trailing directional ("1234 Main St W") as a unit.
     if not unit and len(tokens) >= 3:
         for idx in range(len(tokens) - 2, 0, -1):
             if tokens[idx] in STREET_SUFFIXES:
                 trailing = tokens[idx + 1:]
-                # If trailing is a single directional like 'w' or 'n' right after suffix, keep it as directional
                 if len(trailing) == 1 and trailing[0] in DIRECTIONALS:
                     break
-                # Otherwise trailing token(s) after a street suffix are a unit designator (e.g. "a", "b", "101")
+                if any(x in STREET_SUFFIXES for x in trailing):
+                    break
                 if all(re.match(r'^[a-z0-9]{1,5}$', x) for x in trailing):
                     unit = ''.join(trailing)
                     tokens = tokens[:idx + 1]
                 break
 
-    # 4. Strip optional trailing directional after suffix (e.g. "1234 Main St W" -> suffix="st", dir="w")
-    trailing_dir = ''
+    # 4. Strip optional trailing directional after suffix (e.g. "1234 Main St W")
+    direction = ''
     if len(tokens) >= 3 and tokens[-1] in DIRECTIONALS and tokens[-2] in STREET_SUFFIXES:
-        trailing_dir = DIRECTIONALS[tokens[-1]]
+        direction = DIRECTIONALS[tokens[-1]]
         tokens = tokens[:-1]
 
     # 5. Extract trailing street suffix (only if at least one token remains for street name)
@@ -205,22 +238,20 @@ def parse_address(addr, city='') -> ParsedAddress:
         suffix = STREET_SUFFIXES[tokens[-1]]
         tokens = tokens[:-1]
 
-    # 6. Expand common street-name word variants and normalize directionals
+    # 6. Extract optional leading directional (e.g. "12571 W Hilton St" -> direction="w", street="hilton")
+    if not direction and len(tokens) >= 2 and tokens[0] in DIRECTIONALS:
+        direction = DIRECTIONALS[tokens[0]]
+        tokens = tokens[1:]
+
+    # 7. Expand common street-name word variants
     norm_tokens = []
     for idx, t in enumerate(tokens):
-        if t == 'mt':
-            norm_tokens.append('mount')
-        elif t == 'ft':
-            norm_tokens.append('fort')
+        if t in STREET_WORD_EXPANSIONS:
+            norm_tokens.append(STREET_WORD_EXPANSIONS[t])
         elif t == 'st' and idx == 0 and len(tokens) >= 2:
             norm_tokens.append('saint')
-        elif idx == 0 and t in DIRECTIONALS and len(tokens) >= 2:
-            norm_tokens.append(DIRECTIONALS[t])
         else:
             norm_tokens.append(t)
-
-    if trailing_dir:
-        norm_tokens.append(trailing_dir)
 
     street = ''.join(norm_tokens)
     return ParsedAddress(
@@ -230,6 +261,7 @@ def parse_address(addr, city='') -> ParsedAddress:
         suffix=suffix,
         unit=unit,
         raw_norm=raw_norm,
+        direction=direction,
     )
 
 
@@ -268,27 +300,39 @@ def addresses_match(rec_a, rec_b) -> bool:
     if pa.unit != pb.unit:
         return False
 
-    # Never merge two different explicit street suffixes (e.g. "Oak St" vs "Oak Ave")
-    if pa.suffix and pb.suffix and pa.suffix != pb.suffix:
+    # Never merge two different explicit directionals (e.g. "100 E Main St" vs "100 W Main St")
+    if pa.direction and pb.direction and pa.direction != pb.direction:
         return False
 
-    # Street name check: exact match or truncated prefix match (e.g. "Red Riv" vs "Red River Cir")
+    # Street name & suffix check
     exact_street = (pa.street == pb.street) and bool(pa.street)
     is_fuzzy = False
     if exact_street:
-        # Missing suffix on one side (e.g. "9465 Ellis" vs "9465 Ellis Ave") is treated as fuzzy
-        # so physical checks (lat/lon, size) still guard against rare collisions.
-        is_fuzzy = (pa.suffix != pb.suffix)
+        # Never merge two different explicit street suffixes on the same street name
+        # (e.g. "1234 Oak St" vs "1234 Oak Ave").
+        if pa.suffix and pb.suffix and pa.suffix != pb.suffix:
+            return False
+        is_fuzzy = (pa.suffix != pb.suffix) or (pa.direction != pb.direction)
     else:
-        fa, fb = pa.full_street, pb.full_street
-        if not fa or not fb:
-            return False
-        short, long_ = (fa, fb) if len(fa) <= len(fb) else (fb, fa)
-        # Prefix match handles cut-off street names ("redriv" -> "redrivercir") and
-        # cut-off suffixes ("redriverci" -> "redrivercir").
-        if len(short) < MIN_TRUNCATED_PREFIX_LEN or not long_.startswith(short):
-            return False
-        is_fuzzy = True
+        # Handle cases where one side's suffix is actually part of the other side's
+        # street name (e.g. "13282 Beach Ter" vs "13282 Beach Terrace Dr").
+        suffix_in_street = (
+            (pa.expanded_street == pb.street and bool(pa.suffix))
+            or (pb.expanded_street == pa.street and bool(pb.suffix))
+        )
+        if suffix_in_street:
+            is_fuzzy = True
+        else:
+            # Never merge different explicit suffixes unless suffix_in_street matched above
+            if pa.suffix and pb.suffix and pa.suffix != pb.suffix:
+                return False
+            fa, fb = pa.full_street, pb.full_street
+            if not fa or not fb:
+                return False
+            short, long_ = (fa, fb) if len(fa) <= len(fb) else (fb, fa)
+            if len(short) < MIN_TRUNCATED_PREFIX_LEN or not long_.startswith(short):
+                return False
+            is_fuzzy = True
 
     # Physical confirmation: lat/lon distance
     lat_a = rec_a.get('lat') if isinstance(rec_a, dict) else None
@@ -299,14 +343,18 @@ def addresses_match(rec_a, rec_b) -> bool:
         lat_a is not None and lon_a is not None
         and lat_b is not None and lon_b is not None
     )
+    dist = None
     if has_coords:
         dist = _haversine_miles(lat_a, lon_a, lat_b, lon_b)
         max_dist = MAX_FUZZY_DIST_MI if is_fuzzy else MAX_EXACT_DIST_MI
         if dist > max_dist:
             return False
 
-    # Physical confirmation for fuzzy/truncated matches: home size (sqft and beds)
-    if is_fuzzy and isinstance(rec_a, dict) and isinstance(rec_b, dict):
+    # Physical confirmation for fuzzy/truncated matches: home size (sqft and beds).
+    # When coordinates confirm the exact same parcel (<= 0.03 mi / ~158 ft), tolerate
+    # MLS-vs-county sqft/beds discrepancies (e.g. additions, ADUs, converted rooms).
+    need_size_check = is_fuzzy and (dist is None or dist > TIGHT_PARCEL_DIST_MI)
+    if need_size_check and isinstance(rec_a, dict) and isinstance(rec_b, dict):
         sqft_a, sqft_b = rec_a.get('sqft'), rec_b.get('sqft')
         if sqft_a and sqft_b:
             max_sqft_diff = max(MAX_SQFT_DIFF_ABS, MAX_SQFT_DIFF_PCT * max(sqft_a, sqft_b))
@@ -334,7 +382,9 @@ def assign_canonical_keys(records):
 
     Clusters records within each `(city, house_number, unit)` block using pairwise
     `addresses_match` (never transitively merging conflicting suffixes like St vs Ave).
-    Every record in a matched cluster receives the same canonical `addr_key`.
+    Every record in a matched cluster receives the same canonical `addr_key`, and
+    distinct clusters that happen to share the same truncated string (e.g. two
+    distant "7 Via" parcels) receive distinct keys.
     """
     blocks = {}
     parsed = []
@@ -348,8 +398,6 @@ def assign_canonical_keys(records):
         for idx in idxs:
             placed = False
             for cluster in clusters:
-                # Require compatibility with every existing member of the cluster
-                # so an unsuffixed record ("Oak") can never bridge "Oak St" and "Oak Ave".
                 if all(addresses_match(records[idx], records[other]) for other in cluster):
                     cluster.append(idx)
                     placed = True
@@ -357,7 +405,8 @@ def assign_canonical_keys(records):
             if not placed:
                 clusters.append([idx])
 
-        for cluster in clusters:
+        used_keys = set()
+        for c_idx, cluster in enumerate(clusters):
             best_idx = max(
                 cluster,
                 key=lambda i: _address_completeness(
@@ -366,6 +415,9 @@ def assign_canonical_keys(records):
                 ),
             )
             canonical_key = parsed[best_idx].static_key
+            if canonical_key in used_keys:
+                canonical_key = (*canonical_key, f'c{c_idx}')
+            used_keys.add(canonical_key)
             for i in cluster:
                 records[i]['addr_key'] = canonical_key
 
