@@ -9,7 +9,7 @@ Grades houses for sale in Orange County, CA against nearby sales, room for an AD
 - Keep answers short, state assumptions up front, and ask instead of guessing.
 - Never invent a budget or any number about them.
 - Do the work rather than describe it, and test before claiming.
-- A session running as Team Lead (`/team-lead`) follows `.claude/skills/team-lead/SKILL.md` and re-reads it after any context summary.
+- A session running as Team Lead (`/team-lead`) follows `.agents/skills/team-lead/SKILL.md` and re-reads it after any context summary.
 
 ## Hard rules
 
