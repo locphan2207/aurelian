@@ -2,6 +2,8 @@ export type GradeKey = 'excellent' | 'good' | 'fair' | 'weak' | 'avoid' | 'unsco
 
 export type PriceFlag = 'low' | 'too_cheap' | null;
 
+export type ListingCondition = 'fixer' | 'remodeled' | 'unknown';
+
 export type TabId = 'swipe' | 'list' | 'map' | 'saved';
 
 export type SortOption =
@@ -66,6 +68,12 @@ export interface GradeListing {
   comps_used: number;
   comps: string | CompItem[] | null;
   nearby_resales?: NearbyResale[];
+  condition?: ListingCondition;
+  condition_quote?: string | null;
+  repair_light_low?: number | null;
+  repair_light_high?: number | null;
+  repair_mid_low?: number | null;
+  repair_mid_high?: number | null;
   offer: number | null;
   score: number | null;
   label: string;

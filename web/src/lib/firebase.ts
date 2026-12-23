@@ -31,7 +31,13 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore';
-import type { GradeListing, NearbyResale, PriceFlag, PriceHistoryItem } from '@/types/listing';
+import type {
+  GradeListing,
+  ListingCondition,
+  NearbyResale,
+  PriceFlag,
+  PriceHistoryItem,
+} from '@/types/listing';
 import { sortListingsDefault } from '@/lib/filter';
 
 export interface FirebaseAppletConfig extends FirebaseOptions {
@@ -306,6 +312,13 @@ function asNearbyResales(value: unknown): NearbyResale[] {
   return out;
 }
 
+function asCondition(value: unknown): ListingCondition {
+  if (value === 'fixer' || value === 'remodeled' || value === 'unknown') {
+    return value;
+  }
+  return 'unknown';
+}
+
 function asPriceFlag(raw: Record<string, unknown>): PriceFlag {
   if (raw.price_flag === 'low' || raw.price_flag === 'too_cheap') {
     return raw.price_flag;
@@ -344,6 +357,12 @@ function mapGradeDoc(docId: string, raw: Record<string, unknown>): GradeListing 
     comps_used: asNumber(raw.comps_used) ?? 0,
     comps: (raw.comps as GradeListing['comps']) ?? null,
     nearby_resales: asNearbyResales(raw.nearby_resales),
+    condition: asCondition(raw.condition),
+    condition_quote: asString(raw.condition_quote),
+    repair_light_low: asNumber(raw.repair_light_low),
+    repair_light_high: asNumber(raw.repair_light_high),
+    repair_mid_low: asNumber(raw.repair_mid_low),
+    repair_mid_high: asNumber(raw.repair_mid_high),
     offer: asNumber(raw.offer),
     score: asNumber(raw.score),
     label: asString(raw.label) ?? 'No score yet',

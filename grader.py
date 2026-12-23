@@ -30,6 +30,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+from tools.repairs import estimate_repairs
 from tools.resales import dedupe_latest_sales_before, find_nearby_resales, pair_repeat_sales
 
 OUT = os.path.join(HERE, 'out')
@@ -1664,6 +1665,9 @@ for h in active:
         breakeven_rate = None
 
     nearby_resales = find_nearby_resales(h, RESALE_PAIRS, today=TODAY)
+    condition = 'unknown'
+    condition_quote = None
+    repairs = estimate_repairs(h['sqft'], condition=condition)
 
     row = {
         'id': h['id'],
@@ -1698,6 +1702,12 @@ for h in active:
         'comps_used': v['n'] if v else 0,
         'comps': v['comps'] if v else None,
         'nearby_resales': nearby_resales,
+        'condition': condition,
+        'condition_quote': condition_quote,
+        'repair_light_low': repairs['light_low'] if repairs else None,
+        'repair_light_high': repairs['light_high'] if repairs else None,
+        'repair_mid_low': repairs['mid_low'] if repairs else None,
+        'repair_mid_high': repairs['mid_high'] if repairs else None,
         'offer': offer,
         'offer_discount_pct': offer_discount_pct,
         'raw_score': raw_score,

@@ -3,6 +3,7 @@ FROM node:22-slim AS builder
 WORKDIR /repo
 COPY page/h/tokens.css page/h/tokens.css
 COPY firebase-applet-config.json firebase-applet-config.json
+COPY config/repair_costs.json config/repair_costs.json
 COPY web/package.json web/package-lock.json web/
 RUN cd web && npm ci
 COPY web/ web/

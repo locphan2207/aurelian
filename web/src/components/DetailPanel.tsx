@@ -20,6 +20,7 @@ import {
   InfoIcon,
 } from '@/components/Icons';
 import { buildDetailTags, sanitizePlainReason } from '@/components/allhomes/plainText';
+import { ConditionRepairsCard } from '@/components/ConditionRepairsCard';
 import { RateBargainCard } from '@/components/RateBargainCard';
 import { ScoreChecksSection } from '@/components/ScoreChecksSection';
 import './DetailPanel.css';
@@ -291,6 +292,8 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
           </div>
 
           <RateBargainCard listing={listing} />
+
+          <ConditionRepairsCard listing={listing} />
 
           <ScoreChecksSection listing={listing} />
 
