@@ -24,6 +24,26 @@ import { RateBargainCard } from '@/components/RateBargainCard';
 import { ScoreChecksSection } from '@/components/ScoreChecksSection';
 import './DetailPanel.css';
 
+const SHORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+] as const;
+
+function fmtMonthYear(isoDate: string): string {
+  const m = /^(\d{4})-(\d{2})/.exec(isoDate.trim());
+  if (!m) return isoDate;
+  const monthIdx = Number.parseInt(m[2], 10) - 1;
+  const mon = SHORT_MONTHS[monthIdx];
+  return mon ? `${mon} ${m[1]}` : isoDate;
+}
+
+function fmtSignedPrice(amount: number): string {
+  const absText = fmtFullPrice(Math.abs(amount));
+  if (amount > 0) return `+${absText}`;
+  if (amount < 0) return `−${absText}`;
+  return absText;
+}
+
 export interface DetailPanelProps {
   listing: GradeListing | null;
   onClose?: () => void;
@@ -35,6 +55,10 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
   const tags = useMemo(() => (listing ? buildDetailTags(listing) : []), [listing]);
   const comps = useMemo(
     () => (listing ? parseComps(listing.comps).slice(0, 3) : []),
+    [listing],
+  );
+  const nearbyResales = useMemo(
+    () => (listing?.nearby_resales ? listing.nearby_resales.slice(0, 5) : []),
     [listing],
   );
   const rateInsights = useMemo(
@@ -297,6 +321,41 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
             ) : (
               <p className="detail-comps-empty">
                 No similar nearby sales found within 1 mile in the last 365 days.
+              </p>
+            )}
+          </section>
+
+          <section className="detail-resales" aria-label="Nearby homes resold within 12 months">
+            <span className="detail-comps-title">Nearby homes resold within 12 months</span>
+            {nearbyResales.length > 0 ? (
+              <ul className="detail-resales-list">
+                {nearbyResales.map((resale) => (
+                  <li
+                    key={`${resale.address}-${resale.buy_date}-${resale.sell_date}`}
+                    className="detail-resale-item"
+                  >
+                    <div className="detail-resale-head">
+                      <strong className="fit">{resale.address}</strong>
+                      <span className="detail-resale-dist">
+                        {resale.dist_mi.toFixed(1)} mi away
+                      </span>
+                    </div>
+                    <p className="detail-resale-prices">
+                      Bought {fmtFullPrice(resale.buy_price)} in {fmtMonthYear(resale.buy_date)} →
+                      Resold {fmtFullPrice(resale.sell_price)} in {fmtMonthYear(resale.sell_date)}
+                    </p>
+                    <p className="detail-resale-gap">
+                      Gap: <strong>{fmtSignedPrice(resale.gap)}</strong> ·{' '}
+                      {resale.left_after_costs >= 0
+                        ? `~${fmtFullPrice(resale.left_after_costs)} left after ~8.5% typical buying & selling costs — to cover any remodel, loan payments, and profit`
+                        : `~${fmtFullPrice(Math.abs(resale.left_after_costs))} short after ~8.5% typical buying & selling costs — before any remodel or loan payments`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="detail-comps-empty">
+                No nearby homes bought and resold within 12 months in our sales records yet.
               </p>
             )}
           </section>

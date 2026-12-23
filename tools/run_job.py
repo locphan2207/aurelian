@@ -36,7 +36,10 @@ CSV_FIELDS = [
     'YEAR BUILT', 'DAYS ON MARKET', 'HOA/MONTH', 'STATUS', URLCOL, 'LATITUDE', 'LONGITUDE',
     'ORIGINAL_PRICE', 'PRICE_CUTS', 'LISTED_DATE', 'LAST_SALE_DATE', 'LAST_SALE_PRICE', 'HAS_POOL',
 ]
-MARKET_FILES = ('zhvi_sfr.csv', 'zori.csv', 'pmms_history.csv', 'census_income.json', 'school_ratings.json')
+MARKET_FILES = (
+    'zhvi_sfr.csv', 'zori.csv', 'hud_safmr.json',
+    'pmms_history.csv', 'census_income.json', 'school_ratings.json',
+)
 OPTIONAL_GEO_FILES = ('buildings.parquet', 'rail.parquet', 'power.parquet')
 MAP_MAX_AGE_DAYS = 30
 SOLD_HISTORY_KEEP_DAYS = 730
@@ -717,6 +720,19 @@ def main():
             run_cmd(['bash', 'tools/fetch_public_data.sh'], env=env)
             if bucket:
                 upload_geo_to_gcs(bucket, market_id)
+
+        hud_safmr_path = os.path.join(HERE, 'data', 'hud_safmr.json')
+        if not os.path.exists(hud_safmr_path):
+            try:
+                run_cmd(['python3', 'tools/fetch_hud_safmr.py'], env=env)
+                if bucket and os.path.exists(hud_safmr_path):
+                    bucket.blob('market/hud_safmr.json').upload_from_filename(hud_safmr_path)
+                    print('run_job: uploaded data/hud_safmr.json to GCS market cache.', file=sys.stderr)
+            except RuntimeError as e:
+                print(
+                    f'run_job: warning: failed to fetch HUD SAFMR ({e}); continuing with ZORI fallback.',
+                    file=sys.stderr,
+                )
 
         if not args.skip_rentcast:
             requested_max_calls = (

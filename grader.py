@@ -25,8 +25,13 @@ import math
 import os
 import re
 import statistics as st
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from tools.resales import dedupe_latest_sales_before, find_nearby_resales, pair_repeat_sales
+
 OUT = os.path.join(HERE, 'out')
 os.makedirs(OUT, exist_ok=True)
 TODAY = date.fromisoformat(os.environ['AS_OF_DATE']) if os.environ.get('AS_OF_DATE') else date.today()
@@ -391,6 +396,8 @@ for h in sold:
 for lst in SOLD_BY_ADDR.values():
     lst.sort(key=lambda x: x['date'], reverse=True)
 
+RESALE_PAIRS = pair_repeat_sales(sold)
+
 
 # ---------- Spatial geometry helpers ----------
 def miles(a, b):
@@ -560,15 +567,12 @@ def value(s, pool, when, apply_realization=True):
     z_s_when = index_at(s['zip'], when)
     shock_when = rate_shock_at(when)
     s_lot = effective_lot(s)
+    deduped_pool = dedupe_latest_sales_before(pool, s['addr_key'], when, max_age_days=365)
 
     def build_cands(max_d, sqft_lo, sqft_hi, allow_cross):
         out = []
-        for c in pool:
-            if c['addr_key'] == s['addr_key'] or c['date'] >= when:
-                continue
+        for c in deduped_pool:
             age = (when - c['date']).days
-            if age <= 0 or age > 365:
-                continue
             same_type = (c['type'] == s['type'])
             if not same_type:
                 if not allow_cross:
@@ -1659,6 +1663,8 @@ for h in active:
         net_monthly_with_adu = None
         breakeven_rate = None
 
+    nearby_resales = find_nearby_resales(h, RESALE_PAIRS, today=TODAY)
+
     row = {
         'id': h['id'],
         'address': h['addr'],
@@ -1691,6 +1697,7 @@ for h in active:
         'estimate_confidence': v['conf'] if v else 'none',
         'comps_used': v['n'] if v else 0,
         'comps': v['comps'] if v else None,
+        'nearby_resales': nearby_resales,
         'offer': offer,
         'offer_discount_pct': offer_discount_pct,
         'raw_score': raw_score,

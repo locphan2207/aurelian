@@ -31,7 +31,7 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore';
-import type { GradeListing, PriceFlag, PriceHistoryItem } from '@/types/listing';
+import type { GradeListing, NearbyResale, PriceFlag, PriceHistoryItem } from '@/types/listing';
 import { sortListingsDefault } from '@/lib/filter';
 
 export interface FirebaseAppletConfig extends FirebaseOptions {
@@ -259,6 +259,53 @@ function asPriceHistory(value: unknown): PriceHistoryItem[] {
     .map((item) => ({ date: item.date, price: item.price }));
 }
 
+function asNearbyResales(value: unknown): NearbyResale[] {
+  if (!Array.isArray(value)) return [];
+  const out: NearbyResale[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const address = asString(r.address);
+    const buyDate = asString(r.buy_date);
+    const sellDate = asString(r.sell_date);
+    const buyPrice = asNumber(r.buy_price);
+    const sellPrice = asNumber(r.sell_price);
+    const distMi = asNumber(r.dist_mi);
+    const daysBetween = asNumber(r.days_between);
+    const gap = asNumber(r.gap);
+    const leftAfterCosts = asNumber(r.left_after_costs);
+    if (
+      !address ||
+      !buyDate ||
+      !sellDate ||
+      buyPrice == null ||
+      sellPrice == null ||
+      distMi == null ||
+      daysBetween == null ||
+      gap == null ||
+      leftAfterCosts == null
+    ) {
+      continue;
+    }
+    out.push({
+      address,
+      city: asString(r.city) ?? '',
+      dist_mi: distMi,
+      buy_date: buyDate,
+      buy_price: buyPrice,
+      sell_date: sellDate,
+      sell_price: sellPrice,
+      days_between: daysBetween,
+      gap,
+      left_after_costs: leftAfterCosts,
+      sqft: asNumber(r.sqft),
+      beds: asNumber(r.beds),
+      baths: asNumber(r.baths),
+    });
+  }
+  return out;
+}
+
 function asPriceFlag(raw: Record<string, unknown>): PriceFlag {
   if (raw.price_flag === 'low' || raw.price_flag === 'too_cheap') {
     return raw.price_flag;
@@ -296,6 +343,7 @@ function mapGradeDoc(docId: string, raw: Record<string, unknown>): GradeListing 
     estimate_confidence: asString(raw.estimate_confidence) ?? 'none',
     comps_used: asNumber(raw.comps_used) ?? 0,
     comps: (raw.comps as GradeListing['comps']) ?? null,
+    nearby_resales: asNearbyResales(raw.nearby_resales),
     offer: asNumber(raw.offer),
     score: asNumber(raw.score),
     label: asString(raw.label) ?? 'No score yet',

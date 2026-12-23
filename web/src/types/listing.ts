@@ -24,6 +24,22 @@ export interface PriceHistoryItem {
   price: number;
 }
 
+export interface NearbyResale {
+  address: string;
+  city: string;
+  dist_mi: number;
+  buy_date: string;
+  buy_price: number;
+  sell_date: string;
+  sell_price: number;
+  days_between: number;
+  gap: number;
+  left_after_costs: number;
+  sqft: number | null;
+  beds: number | null;
+  baths: number | null;
+}
+
 export interface GradeListing {
   id: string;
   address: string;
@@ -49,6 +65,7 @@ export interface GradeListing {
   estimate_confidence: 'high' | 'medium' | 'low' | 'none' | string;
   comps_used: number;
   comps: string | CompItem[] | null;
+  nearby_resales?: NearbyResale[];
   offer: number | null;
   score: number | null;
   label: string;
