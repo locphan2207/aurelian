@@ -27,6 +27,7 @@ OUT_DIR = os.path.join(HERE, 'data', 'rentcast')
 API_BASE = 'https://api.rentcast.io/v1'
 PROPERTY_TYPES = 'Single Family|Townhouse'
 URLCOL = 'URL (SEE https://www.redfin.com/buy-a-home/comparative-market-analysis FOR INFO ON PRICING)'
+SOLD_HISTORY_KEEP_DAYS = 730
 
 CSV_FIELDS = [
     'SALE TYPE', 'SOLD DATE', 'PROPERTY TYPE', 'ADDRESS', 'CITY', 'STATE OR PROVINCE',
@@ -247,12 +248,12 @@ def listing_to_row(rec):
     }
 
 
-def sold_to_row(rec):
+def _build_sold_row(rec, sd, price):
     addr = rec.get('addressLine1') or ''
     city = rec.get('city') or ''
     state = rec.get('state') or 'CA'
     z = str(rec.get('zipCode') or '')[:5]
-    sd = parse_iso_date(rec.get('lastSaleDate'))
+    price_val = price if price is not None else ''
     return {
         'SALE TYPE': 'PAST SALE',
         'SOLD DATE': fmt_redfin_date(sd),
@@ -261,7 +262,7 @@ def sold_to_row(rec):
         'CITY': city,
         'STATE OR PROVINCE': state,
         'ZIP OR POSTAL CODE': z,
-        'PRICE': rec.get('lastSalePrice') if rec.get('lastSalePrice') is not None else '',
+        'PRICE': price_val,
         'BEDS': rec.get('bedrooms') if rec.get('bedrooms') is not None else '',
         'BATHS': rec.get('bathrooms') if rec.get('bathrooms') is not None else '',
         'SQUARE FEET': rec.get('squareFootage') if rec.get('squareFootage') is not None else '',
@@ -277,9 +278,55 @@ def sold_to_row(rec):
         'PRICE_CUTS': '',
         'LISTED_DATE': '',
         'LAST_SALE_DATE': sd.isoformat() if sd else '',
-        'LAST_SALE_PRICE': rec.get('lastSalePrice') if rec.get('lastSalePrice') is not None else '',
+        'LAST_SALE_PRICE': price_val,
         'HAS_POOL': has_pool(rec),
     }
+
+
+def sold_to_rows(rec):
+    """Extract all valid sales from a RentCast property record (history + lastSaleDate/lastSalePrice).
+
+    Skips non-Sale events and entries with missing/invalid dates or non-positive prices,
+    and deduplicates by (normalized address, city, ISO sale date).
+    """
+    addr = rec.get('addressLine1') or ''
+    city = rec.get('city') or ''
+    by_key = {}
+
+    raw_history = rec.get('history')
+    history_items = []
+    if isinstance(raw_history, dict):
+        for k, v in raw_history.items():
+            if isinstance(v, dict):
+                history_items.append((k, v))
+    elif isinstance(raw_history, list):
+        for v in raw_history:
+            if isinstance(v, dict):
+                history_items.append((None, v))
+
+    for k, v in history_items:
+        event = str(v.get('event') or '').strip().lower()
+        if event and event != 'sale':
+            continue
+        sd = parse_iso_date(v.get('date')) or parse_iso_date(k)
+        price = _to_number(v.get('price'))
+        if sd is None or price is None or price <= 0:
+            continue
+        key = norm_key(addr, city, sd.isoformat())
+        by_key[key] = (sd, _build_sold_row(rec, sd, price))
+
+    last_sd = parse_iso_date(rec.get('lastSaleDate'))
+    last_price = _to_number(rec.get('lastSalePrice'))
+    if last_sd is not None and last_price is not None and last_price > 0:
+        key = norm_key(addr, city, last_sd.isoformat())
+        by_key[key] = (last_sd, _build_sold_row(rec, last_sd, last_price))
+
+    return [row for _, row in sorted(by_key.values(), key=lambda item: item[0])]
+
+
+def sold_to_row(rec):
+    """Thin single-row wrapper returning the latest sale row for a RentCast property record."""
+    return _build_sold_row(rec, parse_iso_date(rec.get('lastSaleDate')), rec.get('lastSalePrice'))
 
 
 def norm_key(addr, city, sold_date=''):
@@ -512,7 +559,7 @@ def write_csv(path, rows):
         w.writerows(rows)
 
 
-def merge_sold_history(path, new_rows, keep_days=400, today=None):
+def merge_sold_history(path, new_rows, keep_days=SOLD_HISTORY_KEEP_DAYS, today=None):
     today = today or date.today()
     cutoff = today - timedelta(days=keep_days)
     by_key = {}
@@ -523,19 +570,26 @@ def merge_sold_history(path, new_rows, keep_days=400, today=None):
                     sd = datetime.strptime(r['SOLD DATE'], '%B-%d-%Y').date()
                 except (ValueError, KeyError):
                     continue
-                if sd >= cutoff:
-                    by_key[norm_key(r['ADDRESS'], r['CITY'], r['SOLD DATE'])] = r
+                price = _to_number(r.get('PRICE'))
+                if sd >= cutoff and price is not None and price > 0:
+                    by_key[norm_key(r['ADDRESS'], r['CITY'], sd.isoformat())] = (sd, r)
     before = len(by_key)
     for r in new_rows:
-        if not r.get('SOLD DATE') or not r.get('PRICE') or not r.get('SQUARE FEET'):
+        price = _to_number(r.get('PRICE'))
+        if not r.get('SOLD DATE') or price is None or price <= 0 or not r.get('SQUARE FEET'):
             continue
         try:
             sd = datetime.strptime(r['SOLD DATE'], '%B-%d-%Y').date()
         except ValueError:
             continue
         if sd >= cutoff:
-            by_key[norm_key(r['ADDRESS'], r['CITY'], r['SOLD DATE'])] = r
-    merged = sorted(by_key.values(), key=lambda r: (r['SOLD DATE'], r['CITY'], r['ADDRESS']))
+            by_key[norm_key(r['ADDRESS'], r['CITY'], sd.isoformat())] = (sd, r)
+    merged = [
+        r for _, r in sorted(
+            by_key.values(),
+            key=lambda item: (item[0].isoformat(), item[1].get('CITY') or '', item[1].get('ADDRESS') or ''),
+        )
+    ]
     write_csv(path, merged)
     return len(merged), len(merged) - before
 
@@ -709,7 +763,10 @@ def main():
                         file=sys.stderr, flush=True,
                     )
                 in_county = [r for r in raw_sold if is_in_market_county(r, market, target_cities_lower)]
-                sold_rows = filter_market_rows([sold_to_row(r) for r in in_county], None)
+                sold_rows = filter_market_rows(
+                    [row for r in in_county for row in sold_to_rows(r)],
+                    None,
+                )
                 sold_raw_by_city = {}
                 for r in sold_rows:
                     c = r.get('CITY') or 'Unknown'
@@ -721,7 +778,10 @@ def main():
                     state,
                     {'saleDateRange': args.sold_days, 'propertyType': PROPERTY_TYPES},
                 )
-                sold_rows = filter_market_rows([sold_to_row(r) for r in raw_sold], target_cities_lower)
+                sold_rows = filter_market_rows(
+                    [row for r in raw_sold for row in sold_to_rows(r)],
+                    target_cities_lower,
+                )
             if not args.dry_run:
                 total, added = merge_sold_history(sold_path, sold_rows)
                 meta['sold_total'], meta['sold_added'] = total, added
