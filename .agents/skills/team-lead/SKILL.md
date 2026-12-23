@@ -20,7 +20,7 @@ for its own jobs, writes briefs from memory that drop the report-back step or pu
 runs the grader in its own foreground. So:
 
 - **After any context summary or compaction, the first tool call is a Read of this file**
-  (`.claude/skills/team-lead/SKILL.md`) and of `brief-template.md`. Don't re-read them
+  (`.agents/skills/team-lead/SKILL.md`) and of `brief-template.md`. Don't re-read them
   otherwise: while they are still in your context, re-reading only costs tokens.
 - **Read `brief-template.md` once, before the first brief.** Briefs are built from it, never
   from memory: copy it, fill every section, and delete nothing. A brief missing a section is
@@ -197,7 +197,7 @@ skill alone needs no republish.
 
 When this skill is run in Antigravity instead of Claude Code, the rules above still apply, with these tool differences:
 
-- **Skill discovery:** Antigravity looks for custom skills in `.agents/skills/`, not `.claude/skills/`. Mention `.claude/skills/team-lead/SKILL.md` by name or symlink it into `.agents/skills/` to trigger it.
+- **Skill discovery:** This skill lives in `.agents/skills/team-lead/` (auto-discovered by Antigravity and other agents) and is symlinked from `.claude/skills/team-lead` for Claude Code.
 - **Delegating work:** Instead of `create_session`, use `invoke_subagent` (and `send_message` for follow-ups). Each subagent runs in its own separate background conversation, but they share the same workspace folder (`inherit` mode), so parallel tasks must stick to non-overlapping files and separate branches. There is no `get_session` or `send_later`.
 - **Archiving & safety net:** Subagents don't need archiving, and there is no scheduled `send_later` reminder—subagents automatically notify the parent when they finish.
 - **Model selection:** Always keep subagents on `inherit` unless the owner asks for a different tier. Don't write model names into the repo, commits, or PRs.
