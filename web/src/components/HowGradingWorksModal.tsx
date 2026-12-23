@@ -177,9 +177,10 @@ export function HowGradingWorksModal() {
             </div>
             <ul className="how-bullet-list">
               <li>
-                <strong>Worth about / Offer about / Walk away:</strong> <em>Worth about</em> is what
-                nearby sales suggest the home is worth; <em>Offer about</em> is a smart starting
-                offer; <em>Walk away</em> is the top price where the deal stops making sense.
+                <strong>Worth about / Offer about:</strong> <em>Worth about</em> is what nearby
+                sales suggest the home is worth; <em>Offer about</em> is a smart starting offer.{' '}
+                <strong>Similar homes point to</strong> is the price range nearby sales suggest. It
+                assumes average condition, which online data can&apos;t confirm.
               </li>
               <li>
                 <strong>Ask for seller rate help, not just a price cut:</strong> Asking the seller
