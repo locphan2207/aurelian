@@ -1,6 +1,16 @@
 # Status, results, and published pages
 
-## Live results on 21 Dec 2026 (`v4.1` 7-check grader)
+## Live results on 23 Dec 2026 (Online-data release: #52–#57)
+
+- **Live web app:** https://aurelian.cloud.run (`aurelian-web` revision `aurelian-web-00015-sfn`, image `issue57-20261223`, `/api/health` 200 OK). Adds real ZIP-by-bedroom HUD SAFMR rent ranges, full ADU build + loan cost in monthly cash flow and breakeven rate, honest condition fallback + rough OC repair cost ranges, recent nearby repeat-sale (flip) cards, and removes the old `Walk-away` / `Net flip headroom` rows.
+- **Regrade job:** `aurelian-refresh` execution `aurelian-refresh-hkp8q` (image `issue57-20261223`, `--skip-rentcast`, **0 RentCast API calls**). Fetched and cached **147 OC ZIPs** of **HUD SAFMR FY2026** (`gs://aurelian-house-grader-data/market/hud_safmr.json`).
+- **Active listings graded (full Orange County):** **2,601 / 2,620 (99.3%)** across 47 OC cities/communities (hydrated from **8,241** sold comps, **8,037** usable). **100%** (`2,620/2,620`) carry `rent_source: hud_safmr_fy2026` and `0` carry legacy `walk_away` or `net_flip_headroom`.
+- **Grade breakdown:** **125 Excellent**, **756 Good**, **753 Fair**, **164 Weak**, **803 Avoid** (19 `No score yet`).
+- **Nearby repeat-sale pairs:** **504** active listings already show at least one nearby repeat-sale pair (from **24** unique repeat-sale pairs currently in the OC sold-comp history; full-OC history backfill waits for next month's RentCast call quota reset).
+- **Backtest accuracy (`v4`, strictly causal, full OC):** **9.11% median miss** (`53%` within 10%, `30%` within 5%, `+0.36%` bias) across **7,816 / 8,037** priced sales. High confidence (`5,437` homes): **7.9% median miss** (`60%` within 10%); medium (`1,640`): **12.2%** (`43%`); low (`739`): **16.5%** (`33%`).
+- **Live verification example — 18337 Basswood St** (Fountain Valley 92708, active): `89 Excellent` — ask **$1,199,000**, estimate **$1,357,000** (`$1,219,000–$1,512,000`), schools `92.3/100`, HUD FY2026 house rent **$4,900–$6,250/mo**, ADU rent **$2,650/mo**, ADU build **$250,000** (**$1,690/mo** loan), net monthly with ADU **+$1,030/mo**, breakeven rate **5.8%**, condition `unknown` (no listing remarks in feed), rough OC repair ranges **$100,000–$200,000** (light refresh) and **$290,000–$490,000** (mid remodel), **0** nearby resales within 1 mile yet, `walk_away` / `net_flip_headroom` absent.
+
+## Earlier snapshot: 21 Dec 2026 (`v4.1` 7-check grader, West OC)
 
 - **Live web app:** https://aurelian.cloud.run (Design H — swipe, all homes, map, 7 self-explaining check cards, 2-level price-aware low-price warnings (`Priced low — ask why` / `Too cheap to trust`), `Hide too cheap to trust (30%+ & $400K+ under)` and `Top-rated assigned schools only (80+)` filters, plain-English `How scores work` guide, `Today` vs. `5.5%` rate toggle, and 7-check side-by-side compare; Cloud Run `aurelian-web` in `us-west1`).
 - **Active listings graded:** **333 / 334 (99.7%)** across West OC (Fountain Valley `32/32`, Huntington Beach `184/184`, Westminster `43/43`, Garden Grove `74/75`; **100%** carry `v4.1` 7-check fields including assigned school triad, homeowner stability, walkable parks, nearest supermarket/shopping center, industrial/retail-dock checks, and `price_flag`).
@@ -19,6 +29,7 @@
 
 ## Resolved open items
 
+- **Online-data release (#52–#57):** Added HUD SAFMR FY2026 ZIP-by-bedroom rent + ADU build/loan math (#52), honest condition fallback + rough OC repair cost ranges (`config/repair_costs.json`, #53 & #55), nearby repeat-sale / flip history pairing (`tools/resales.py`, #54), and removed `Walk-away` / `Net flip headroom` (#56). Regraded all 2,620 active OC listings via `aurelian-refresh-hkp8q` (`--skip-rentcast`, 0 RentCast calls) and deployed `aurelian-web-00015-sfn` to https://aurelian.cloud.run (#57).
 - **2-level price-aware low-price warnings (#44):** Replaced the flat `>20%` `too_cheap` cutoff with dual percentage + dollar-gap tiers (`low`: ≥22% & ≥$260K under; `too_cheap`: ≥30% & ≥$400K under), deployed to `aurelian-refresh` (`issue44-202612211740`, re-graded all 334 active listings via `--skip-rentcast` with 0 RentCast API calls) and `aurelian-web` (`aurelian-web-00009-sm7`), and verified live at https://aurelian.cloud.run.
 - **Huntington Beach & recent sold comps:** Automated via the rolling RentCast + Firestore `sold_comps` pipeline (`aurelian-refresh` Cloud Run Job, capped at 50 calls/month; `FETCH_MODE=active` uses 4 calls per run).
 - **Assigned school ratings, neighborhood homeownership/parks, and supermarket/mall proximity (`v4.1`):** Cached in `gs://aurelian-house-grader-data` (`market/school_ratings.json`, `geo/oc-west/school_attendance.json`, `market/census_income.json` with `owner_occupied_pct` and `vacancy_pct`, `geo/oc-west/places.parquet`, `geo/oc-west/land_use.parquet`) and wired into the 7-check grader (`Schools & neighborhood` 15%, `Shops, malls & resale` 8%, plus retail-dock and industrial-yard street penalties/caps) and Design H UI.
@@ -28,8 +39,9 @@
 
 ## Remaining open items
 
-1. **Crime, airport noise, and Mello-Roos:** City-level crime is too coarse; airport noise contours and Mello-Roos tax districts are not yet integrated.
-2. **Not gradable from public data:** A death in the house (CA sellers must disclose one within 3 years; ask in writing) and interior condition/renovation quality from photos.
+1. **Full-OC repeat-sale history backfill:** Dec 2026 RentCast call quota was already reached before this release, so the 23 Dec regrade ran with `--skip-rentcast` (0 calls). Once the monthly quota resets, run a rolling sold-history refresh to broaden nearby repeat-sale coverage beyond the initial 24 pairs / 504 active listings (note: recent flips still lag until county deed records post).
+2. **Crime, airport noise, and Mello-Roos:** City-level crime is too coarse; airport noise contours and Mello-Roos tax districts are not yet integrated.
+3. **Not gradable from public data:** A death in the house (CA sellers must disclose one within 3 years; ask in writing) and interior condition/renovation quality from photos.
 
 ## Earlier snapshots & prototypes (archived / superseded)
 
