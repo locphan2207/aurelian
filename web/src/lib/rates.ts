@@ -13,6 +13,30 @@ const CA_TAX_RATE = 0.0115;
 const HOME_INS_MO = 150;
 const FLOOD_INS_FALLBACK_MO = 250;
 
+const RENT_REF_SQFT_BY_BEDS: Record<number, number> = {
+  0: 550,
+  1: 700,
+  2: 1150,
+  3: 1400,
+  4: 1900,
+  5: 2400,
+  6: 2800,
+};
+const RENT_SIZE_EXPONENT = 0.5;
+const RENT_SIZE_MIN_MULT = 0.8;
+const RENT_SIZE_MAX_MULT = 1.25;
+
+export function rentSizeMultiplier(
+  sqft: number | null | undefined,
+  beds: number | null | undefined,
+): number {
+  if (sqft == null || !Number.isFinite(sqft) || sqft <= 0) return 1;
+  const b = beds != null && Number.isFinite(beds) ? Math.max(0, Math.min(6, Math.round(beds))) : 3;
+  const ref = RENT_REF_SQFT_BY_BEDS[b] ?? 1400;
+  const raw = (sqft / ref) ** RENT_SIZE_EXPONENT;
+  return Math.max(RENT_SIZE_MIN_MULT, Math.min(RENT_SIZE_MAX_MULT, raw));
+}
+
 function isFloodInsuranceRequired(flood: string | null | undefined): boolean {
   if (!flood) return false;
   const f = flood.trim().toUpperCase();
@@ -295,18 +319,35 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
     }
   }
 
-  const rentHouse = listing.rent_house != null && listing.rent_house > 0 ? Math.round(listing.rent_house) : null;
+  const rawRentHouse = listing.rent_house != null && listing.rent_house > 0 ? Math.round(listing.rent_house) : null;
+  const rentSource = listing.rent_source ?? '';
+  const hasServerSizeAdj = rentSource.endsWith('_size');
+  const needsFallbackSizeAdj =
+    rawRentHouse != null &&
+    !hasServerSizeAdj &&
+    rentSource.startsWith('hud_safmr_') &&
+    listing.sqft != null &&
+    listing.sqft > 0;
+  const fallbackSizeMult = needsFallbackSizeAdj ? rentSizeMultiplier(listing.sqft, listing.beds) : 1;
+  const adjRawRent = rawRentHouse != null ? rawRentHouse * fallbackSizeMult : null;
+
+  const rentHouse =
+    adjRawRent != null
+      ? needsFallbackSizeAdj
+        ? Math.round(adjRawRent / 50) * 50
+        : rawRentHouse
+      : null;
   const rentHouseLow =
-    listing.rent_house_low != null && listing.rent_house_low > 0
+    !needsFallbackSizeAdj && listing.rent_house_low != null && listing.rent_house_low > 0
       ? Math.round(listing.rent_house_low)
-      : rentHouse != null
-        ? Math.round((rentHouse * 0.88) / 50) * 50
+      : adjRawRent != null
+        ? Math.round((adjRawRent * 0.88) / 50) * 50
         : null;
   const rentHouseHigh =
-    listing.rent_house_high != null && listing.rent_house_high > 0
+    !needsFallbackSizeAdj && listing.rent_house_high != null && listing.rent_house_high > 0
       ? Math.round(listing.rent_house_high)
-      : rentHouse != null
-        ? Math.round((rentHouse * 1.12) / 50) * 50
+      : adjRawRent != null
+        ? Math.round((adjRawRent * 1.12) / 50) * 50
         : null;
   const rentIsRoughGuess =
     listing.rent_is_rough_guess != null
@@ -325,11 +366,12 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
   const aduLoanMonthlyLow =
     aduBuildCost != null ? estimateLoanMonthly(aduBuildCost, rateLow) : null;
 
-  // Only trust stored net_monthly_with_adu / breakeven_rate when adu_loan_monthly is present
-  // (or there is no ADU build cost), so older Firestore docs still include the ADU loan payment.
+  // Only trust stored net_monthly_with_adu / breakeven_rate when server rent is already
+  // size-adjusted and adu_loan_monthly is present (or there is no ADU build cost), so older
+  // Firestore docs stay consistent with the size-adjusted house rent and ADU loan payment.
   const hasServerAduLoan = listing.adu_loan_monthly != null && listing.adu_loan_monthly > 0;
   const netMonthlyWithAdu =
-    hasServerAduLoan && listing.net_monthly_with_adu != null
+    !needsFallbackSizeAdj && hasServerAduLoan && listing.net_monthly_with_adu != null
       ? Math.round(listing.net_monthly_with_adu)
       : rentHouse != null && rentAdu != null
         ? Math.round(refMonthly + (aduLoanMonthlyNow ?? 0) - rentHouse - rentAdu)
@@ -341,7 +383,10 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
       : null;
 
   const breakevenRate =
-    (hasServerAduLoan || aduBuildCost == null) && listing.breakeven_rate != null && listing.breakeven_rate > 0
+    !needsFallbackSizeAdj &&
+    (hasServerAduLoan || aduBuildCost == null) &&
+    listing.breakeven_rate != null &&
+    listing.breakeven_rate > 0
       ? Math.round(listing.breakeven_rate * 10) / 10
       : rentHouse != null
         ? solveBreakevenRate(
