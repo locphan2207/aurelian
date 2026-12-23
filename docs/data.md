@@ -1,8 +1,10 @@
-# Redfin download quirks
+# Redfin download quirks & cross-source merging
 
 - One download holds at most ~350 rows, so split searches (by city, by houses vs townhouses).
 - Sold files: date like `May-12-2026` (`%B-%d-%Y`); no asking price; some rows undated (skipped).
 - The URL column is named `URL (SEE https://www.redfin.com/buy-a-home/comparative-market-analysis FOR INFO ON PRICING)`.
 - For-sale files include "New Construction Plan" rows (not homes yet, skipped).
-- Data in Drive, 13 Dec 2026: for sale in FV, HB, GG, Westminster; sold in FV (Dec 2025–Dec 2026),
-  GG and Westminster (Apr–Sep 2026 only).
+- **Sold CSVs in Drive & GCS (`gs://aurelian-house-grader-data/redfin/oc-west/`):** 4 sold files from 13 Dec 2026 covering **Fountain Valley** (Dec 2025–Dec 2026, 261 rows), **Garden Grove** (all-types + houses, Dec 2025–Dec 2026, 545 rows), and **Westminster** (Dec 2025–Dec 2026, 300 rows). Huntington Beach has no dedicated Redfin sold file (only 24 border-bleed rows in the Westminster download); cities without a dedicated recent Redfin file (`< 50` recent Redfin rows) are flagged with `recent_sales_gap: true` and show `"Recent sales may be missing"` in the UI.
+- **Address matching & deduplication (`tools/address.py`):** Shared by `grader.py` and `tools/resales.py`. Normalizes street suffixes, directionals, `Mt`/`Mount`, `Bch`/`Beach`, punctuation, and truncated names (e.g. `9465 Ellis` vs `9465 Ellis Ave`, `9818 Red Riv` vs `9818 Red River Cir`), confirms matches with city + coordinates + home size, refuses to merge distinct suffixes (`Oak St` vs `Oak Ave`), distinct units (`Unit A` vs `Unit B`), or distant same-string parcels (`7 Via`), and merges same-home recording-lag duplicates (within 45 days and max($5,000, 2%) price) while keeping genuine repeat sales (e.g. `9413 Toucan Ave`).
+- **Redfin Terms of Use compliance:** Redfin's Terms of Use (§2.3.4, *No Right to Reproduce*) prohibit reproducing or displaying Redfin data on third-party public websites. Accordingly, downloaded Redfin sold CSVs are used internally to improve price estimates during the 2–4 month county recording lag, while public `comps` ("Sold nearby") and `nearby_resales` displayed on `aurelian.cloud.run` strictly exclude Redfin-only sale records (showing only county/RentCast-backed sales).
+

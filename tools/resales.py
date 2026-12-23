@@ -1,25 +1,19 @@
 """Repeat-sale comp deduplication and nearby 12-month resale pairing helpers."""
 import math
-import re
 from datetime import date
+
+from tools.address import dedupe_sales, norm_addr
 
 MIN_RESALE_DAYS = 15
 MAX_RESALE_DAYS = 365
 MIN_MARKET_PRICE = 200_000
-MIN_BUY_RATIO = 0.35
+MIN_BUY_RATIO = 0.55
 MIN_SELL_RATIO = 0.65
 BUY_COST_RATE = 0.015
 SELL_COST_RATE = 0.07
 NEARBY_RESALE_MAX_DIST_MI = 1.5
 NEARBY_RESALE_MAX_AGE_DAYS = 730
 NEARBY_RESALE_MAX_RESULTS = 5
-
-
-def norm_addr(addr, city):
-    return (
-        re.sub(r'[^a-z0-9]+', '', (addr or '').lower()),
-        re.sub(r'[^a-z0-9]+', '', (city or '').lower()),
-    )
 
 
 def haversine_miles(lat1, lon1, lat2, lon2):
@@ -99,12 +93,14 @@ def pair_repeat_sales(
 ):
     """Pair consecutive sales of the same normalized address within 12 months.
 
-    Leaves out recording-lag duplicates (< 15 days) and likely family or non-market transfers.
+    Uses shared address matching + cross-source deduplication first, then leaves out
+    recording-lag duplicates (< 15 days) and likely family or non-market transfers.
     """
+    valid_rows = [h for h in sold_rows if h.get('date') and h.get('price') is not None]
+    deduped = dedupe_sales(valid_rows)
+
     by_addr = {}
-    for h in sold_rows:
-        if not h.get('date') or h.get('price') is None:
-            continue
+    for h in deduped:
         ak = h.get('addr_key') or norm_addr(h.get('addr') or h.get('address'), h.get('city'))
         by_addr.setdefault(ak, []).append(h)
 
@@ -133,6 +129,7 @@ def pair_repeat_sales(
             if lat is None or lon is None:
                 continue
             gap, left_after_costs = calc_resale_numbers(buy_price, sell_price)
+            redfin_only = bool(buy.get('redfin_only') or sell.get('redfin_only'))
             pairs.append({
                 'addr_key': ak,
                 'address': sell.get('addr') or sell.get('address') or buy.get('addr') or '',
@@ -151,6 +148,7 @@ def pair_repeat_sales(
                 'sqft': sell.get('sqft') if sell.get('sqft') is not None else buy.get('sqft'),
                 'beds': sell.get('beds') if sell.get('beds') is not None else buy.get('beds'),
                 'baths': sell.get('baths') if sell.get('baths') is not None else buy.get('baths'),
+                'redfin_only': redfin_only,
             })
     return pairs
 
@@ -162,8 +160,13 @@ def find_nearby_resales(
     max_dist_mi=NEARBY_RESALE_MAX_DIST_MI,
     max_age_days=NEARBY_RESALE_MAX_AGE_DAYS,
     max_results=NEARBY_RESALE_MAX_RESULTS,
+    public_only=False,
 ):
-    """Return up to `max_results` closest nearby resold homes within `max_dist_mi` and `max_age_days`."""
+    """Return up to `max_results` closest nearby resold homes within `max_dist_mi` and `max_age_days`.
+
+    When `public_only=True`, excludes any resale pair where either leg is Redfin-only
+    so Redfin-sourced records are never displayed on the public website.
+    """
     if home.get('lat') is None or home.get('lon') is None or not resale_pairs:
         return []
     ref_day = today or date.today()
@@ -171,6 +174,8 @@ def find_nearby_resales(
 
     matches = []
     for p in resale_pairs:
+        if public_only and p.get('redfin_only'):
+            continue
         if p['addr_key'] == home_ak:
             continue
         sell_d = p['sell_date_obj']

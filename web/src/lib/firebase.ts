@@ -357,6 +357,7 @@ function mapGradeDoc(docId: string, raw: Record<string, unknown>): GradeListing 
     comps_used: asNumber(raw.comps_used) ?? 0,
     comps: (raw.comps as GradeListing['comps']) ?? null,
     nearby_resales: asNearbyResales(raw.nearby_resales),
+    recent_sales_gap: asBoolean(raw.recent_sales_gap),
     condition: asCondition(raw.condition),
     condition_quote: asString(raw.condition_quote),
     repair_light_low: asNumber(raw.repair_light_low),

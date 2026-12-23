@@ -30,6 +30,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+from tools.address import assign_canonical_keys, dedupe_sales, norm_addr
 from tools.repairs import estimate_repairs
 from tools.resales import dedupe_latest_sales_before, find_nearby_resales, pair_repeat_sales
 
@@ -66,13 +67,6 @@ def parse_date(s):
         except ValueError:
             continue
     return None
-
-
-def norm_addr(addr, city):
-    return (
-        re.sub(r'[^a-z0-9]+', '', (addr or '').lower()),
-        re.sub(r'[^a-z0-9]+', '', (city or '').lower()),
-    )
 
 
 def clip(x, lo, hi):
@@ -168,6 +162,16 @@ def load():
                 elif h['kind'] == 'MLS Listing':
                     active.append(h)
 
+    # Deduplicate cross-source sales using shared address matching (merges recording-lag
+    # duplicates while preserving genuine repeat sales and tracking Redfin-only provenance).
+    sold = dedupe_sales(sold)
+
+    # Assign unified canonical addr_key across sold and active records together so
+    # SOLD_BY_ADDR, comp exclusion, and nearby_resales match across spelling variants.
+    assign_canonical_keys(sold + active)
+
+    # Deduplicate active listings, preferring non-Redfin (RentCast) if both exist.
+    active.sort(key=lambda h: 0 if h['source'] != 'redfin' else 1)
     seen, uniq = set(), []
     for h in active:
         k = h['addr_key']
@@ -178,14 +182,6 @@ def load():
             seen.add(h['url'])
         uniq.append(h)
 
-    seen_s, us = set(), []
-    for h in sold:
-        k = (*h['addr_key'], h['date'])
-        if k in seen_s:
-            continue
-        seen_s.add(k)
-        us.append(h)
-    sold = us
     for i, h in enumerate(sold):
         h['id'] = f's{i}'
     for i, h in enumerate(uniq):
@@ -194,6 +190,15 @@ def load():
 
 
 raw_sold, active, SOURCES = load()
+# Cities covered by a dedicated recent Redfin sold file (>= 50 sales within 180 days of
+# TODAY, filtering out small border-bleed counts from neighboring city downloads).
+# Cities without a recent Redfin file rely on county records (which lag 2-4 months).
+_REDFIN_RECENT_BY_CITY = Counter(
+    h['city']
+    for h in raw_sold
+    if h.get('city') and 'redfin' in (h.get('sources') or []) and (TODAY - h['date']).days <= 180
+)
+REDFIN_SOLD_CITIES = {city for city, cnt in _REDFIN_RECENT_BY_CITY.items() if cnt >= 50}
 tags_path = os.path.join(HERE, 'geo', 'tags.json')
 TAGS = json.load(open(tags_path)) if os.path.exists(tags_path) else {}
 for h in raw_sold + active:
@@ -736,12 +741,14 @@ def value(s, pool, when, apply_realization=True):
     q3 = weighted_quantile(lps, final_ws, 0.75)
     spread = (math.exp(q3) - math.exp(q1)) / raw_est if (q1 is not None and q3 is not None) else 0.0
 
-    # Top 3 highest-weight comps for display
-    top_comps = sorted(zip(final_ws, use), key=lambda p: p[0], reverse=True)[:3]
+    # Top 3 highest-weight public-record comps for display (never display Redfin-only
+    # sale records on the public website per Redfin Terms of Use §2.3.4).
+    public_comps = [(w, t) for w, t in zip(final_ws, use) if not t[7].get('redfin_only')]
+    top_comps = sorted(public_comps, key=lambda p: p[0], reverse=True)[:3]
     comps_str = '; '.join(
         f"{t[7]['addr']} ${t[7]['price']/1e6:.2f}M {t[7]['date']:%b %Y}"
         for _, t in top_comps
-    )
+    ) or None
 
     return {
         'value': est,
@@ -1664,7 +1671,8 @@ for h in active:
         net_monthly_with_adu = None
         breakeven_rate = None
 
-    nearby_resales = find_nearby_resales(h, RESALE_PAIRS, today=TODAY)
+    nearby_resales = find_nearby_resales(h, RESALE_PAIRS, today=TODAY, public_only=True)
+    recent_sales_gap = h['city'] not in REDFIN_SOLD_CITIES
     condition = 'unknown'
     condition_quote = None
     repairs = estimate_repairs(h['sqft'], condition=condition)
@@ -1702,6 +1710,7 @@ for h in active:
         'comps_used': v['n'] if v else 0,
         'comps': v['comps'] if v else None,
         'nearby_resales': nearby_resales,
+        'recent_sales_gap': recent_sales_gap,
         'condition': condition,
         'condition_quote': condition_quote,
         'repair_light_low': repairs['light_low'] if repairs else None,
