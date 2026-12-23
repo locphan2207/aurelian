@@ -12,7 +12,8 @@ Environment variables:
   BACKFILL_SOLD      Set 'true' to fetch 365 days of sold comps instead of 14 days
   TARGET_ADDRESS     Optional single address for 1-call ad-hoc refresh
   RUN_ID             Optional Firestore runs/{RUN_ID} document ID for live progress tracking
-  MAX_RENTCAST_CALLS Hard cap on RentCast API calls per run (default: 8)
+  MAX_RENTCAST_CALLS Hard cap on RentCast API calls per run (default: 20)
+  MONTHLY_RENTCAST_CAP Monthly RentCast API call cap across all runs (default: 50)
   TRIGGER            Label for run log: scheduled | manual | adhoc_address
   LOCAL_ONLY         Set 'true' (or pass --local) to skip Firestore/GCS sync for local testing
 """
@@ -38,6 +39,8 @@ CSV_FIELDS = [
 MARKET_FILES = ('zhvi_sfr.csv', 'zori.csv', 'pmms_history.csv', 'census_income.json', 'school_ratings.json')
 OPTIONAL_GEO_FILES = ('buildings.parquet', 'rail.parquet', 'power.parquet')
 MAP_MAX_AGE_DAYS = 30
+SOLD_HISTORY_KEEP_DAYS = 730
+MONTHLY_RENTCAST_CAP = 50
 
 
 def slugify(addr, city, zip_code=''):
@@ -221,10 +224,10 @@ def download_redfin_from_gcs(bucket, market_id):
         print(f'run_job: downloaded {count} Redfin CSV(s) from GCS.', file=sys.stderr)
 
 
-def hydrate_sold_history_from_firestore(db, market_id):
-    """Restore rolling 400-day sold comps from Firestore into data/rentcast/sold_history.csv."""
+def hydrate_sold_history_from_firestore(db, market_id, keep_days=SOLD_HISTORY_KEEP_DAYS):
+    """Restore rolling sold comps (default 730 days) from Firestore into data/rentcast/sold_history.csv."""
     from google.cloud.firestore_v1.base_query import FieldFilter
-    cutoff = (date.today() - timedelta(days=400)).isoformat()
+    cutoff = (date.today() - timedelta(days=keep_days)).isoformat()
     docs = db.collection('sold_comps').where(filter=FieldFilter('market_id', '==', market_id)).stream()
     rows = []
     existing_ids = set()
@@ -274,6 +277,30 @@ def hydrate_sold_history_from_firestore(db, market_id):
             w.writerows(rows)
         print(f'run_job: hydrated {len(rows)} sold comps from Firestore.', file=sys.stderr)
     return len(rows), existing_ids
+
+
+def monthly_rentcast_calls_used(db, today=None):
+    """Sum RentCast API calls logged in Firestore runs for the current UTC calendar month."""
+    from google.cloud.firestore_v1.base_query import FieldFilter
+    ref = today or datetime.now(timezone.utc).date()
+    month_start = ref.replace(day=1).isoformat()
+    total = 0
+    for d in db.collection('runs').where(filter=FieldFilter('started_at', '>=', month_start)).stream():
+        val = (d.to_dict() or {}).get('rentcast_calls_used')
+        if val is not None:
+            try:
+                total += int(val)
+            except (ValueError, TypeError):
+                pass
+    return total
+
+
+def resolve_effective_max_calls(requested_max_calls, used_this_month, monthly_cap=MONTHLY_RENTCAST_CAP):
+    """Clamp per-run --max-calls so total calls stay within the monthly RentCast cap."""
+    remaining = max(0, int(monthly_cap) - int(used_this_month))
+    if requested_max_calls is None:
+        return remaining
+    return max(0, min(int(requested_max_calls), remaining))
 
 
 def derive_price_history_fields(doc):
@@ -490,6 +517,7 @@ def sync_to_firestore(
     # Upsert only new sold comps from rentcast/sold_history.csv
     sold_csv = os.path.join(HERE, 'data', 'rentcast', 'sold_history.csv')
     known_sold = existing_sold_ids or set()
+    sold_added_count = 0
     if os.path.exists(sold_csv):
         with open(sold_csv, newline='') as f:
             for r in csv.DictReader(f):
@@ -497,10 +525,19 @@ def sync_to_firestore(
                     sd = datetime.strptime(r['SOLD DATE'], '%B-%d-%Y').date().isoformat()
                 except (ValueError, KeyError):
                     continue
+                try:
+                    sold_price = float(r['PRICE']) if r.get('PRICE') else None
+                except (ValueError, TypeError):
+                    sold_price = None
+                if sold_price is None or sold_price <= 0:
+                    continue
                 cid = f"{slugify(r['ADDRESS'], r['CITY'], r.get('ZIP OR POSTAL CODE'))}_{sd}"
                 if cid in known_sold:
                     continue
                 known_sold.add(cid)
+                sold_added_count += 1
+                has_pool_raw = str(r.get('HAS_POOL') or '').strip()
+                has_pool_val = True if has_pool_raw == '1' else (False if has_pool_raw == '0' else None)
                 ops.append((db.collection('sold_comps').document(cid), {
                     'market_id': market_id,
                     'address': r['ADDRESS'],
@@ -514,10 +551,11 @@ def sync_to_firestore(
                     'lot': float(r['LOT SIZE']) if r.get('LOT SIZE') else None,
                     'built': float(r['YEAR BUILT']) if r.get('YEAR BUILT') else None,
                     'hoa': float(r['HOA/MONTH']) if r.get('HOA/MONTH') else None,
-                    'sold_price': float(r['PRICE']) if r.get('PRICE') else None,
+                    'sold_price': sold_price,
                     'sold_date': sd,
                     'lat': float(r['LATITUDE']) if r.get('LATITUDE') else None,
                     'lon': float(r['LONGITUDE']) if r.get('LONGITUDE') else None,
+                    'has_pool': has_pool_val,
                     'url': r.get(URLCOL, ''),
                     'source': 'rentcast',
                 }, True))
@@ -553,6 +591,7 @@ def sync_to_firestore(
         'scored_count': sum(1 for r in listings_data if r.get('score') is not None),
         'new_listings_count': new_count,
         'price_drops_count': drop_count,
+        'sold_comps_added': sold_added_count,
         'counts_by_city': by_city,
         'backtest_median_miss_pct': v2.get('median_error_pct', v2.get('median_err_pct')),
         'backtest_within_10_pct': v2.get('within_10_pct', v2.get('within_10pct')),
@@ -603,6 +642,12 @@ def main():
                    help='RentCast fetch mode (default: FETCH_MODE env or all)')
     p.add_argument('--cities', default=os.environ.get('TARGET_CITIES', '').strip() or None,
                    help='Optional comma/semicolon-separated subset of market cities to query')
+    p.add_argument('--backfill-sold', action='store_true',
+                   help='Fetch 365 days of sold comps (including full sale history) within the monthly call cap')
+    p.add_argument('--sold-days', type=int, default=None,
+                   help='Optional override for sold-comp lookback window in days')
+    p.add_argument('--max-calls', type=int, default=None,
+                   help='Optional per-run RentCast API call cap (clamped to remaining monthly cap)')
     args = p.parse_args()
 
     local_only = args.local or os.environ.get('LOCAL_ONLY', '').lower() == 'true'
@@ -610,7 +655,7 @@ def main():
     project_id = os.environ.get('GCP_PROJECT', 'aurelian-house-grader')
     bucket_name = os.environ.get('GCS_BUCKET', f'{project_id}-data')
     force_maps = os.environ.get('REFRESH_MAPS', '').lower() == 'true'
-    backfill_sold = os.environ.get('BACKFILL_SOLD', '').lower() == 'true'
+    backfill_sold = args.backfill_sold or os.environ.get('BACKFILL_SOLD', '').lower() == 'true'
     target_address = os.environ.get('TARGET_ADDRESS', '').strip() or None
     target_cities = (args.cities or '').strip() or None
     fetch_mode = args.mode
@@ -674,11 +719,39 @@ def main():
                 upload_geo_to_gcs(bucket, market_id)
 
         if not args.skip_rentcast:
-            cmd = ['python3', 'tools/fetch_rentcast.py', '--market', market_id]
+            requested_max_calls = (
+                args.max_calls
+                if args.max_calls is not None
+                else int(os.environ.get('MAX_RENTCAST_CALLS', '20'))
+            )
+            effective_max_calls = requested_max_calls
+            if db is not None:
+                monthly_cap = int(os.environ.get('MONTHLY_RENTCAST_CAP', str(MONTHLY_RENTCAST_CAP)))
+                used_this_month = monthly_rentcast_calls_used(db)
+                effective_max_calls = resolve_effective_max_calls(
+                    requested_max_calls, used_this_month, monthly_cap=monthly_cap
+                )
+                print(
+                    f'run_job: RentCast monthly budget {used_this_month}/{monthly_cap} used; '
+                    f'effective --max-calls={effective_max_calls}',
+                    file=sys.stderr, flush=True,
+                )
+                if effective_max_calls <= 0:
+                    raise RuntimeError(
+                        f'RentCast monthly call cap reached ({used_this_month}/{monthly_cap} calls used this month). '
+                        'Wait for the monthly reset, or run with --skip-rentcast to re-grade existing data.'
+                    )
+
+            cmd = ['python3', 'tools/fetch_rentcast.py', '--market', market_id, '--max-calls', str(effective_max_calls)]
             if target_address:
                 cmd += ['--address', target_address]
             else:
-                sold_days = 365 if (backfill_sold or hydrated_sold == 0) else int(os.environ.get('SOLD_DAYS', '14'))
+                if args.sold_days is not None:
+                    sold_days = args.sold_days
+                elif backfill_sold or hydrated_sold == 0:
+                    sold_days = 365
+                else:
+                    sold_days = int(os.environ.get('SOLD_DAYS', '14'))
                 cmd += ['--mode', fetch_mode, '--sold-days', str(sold_days)]
                 if target_cities:
                     cmd += ['--cities', target_cities]
