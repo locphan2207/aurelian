@@ -87,6 +87,16 @@
   color: var(--action-light);
 }
 
+.swipe-sheet-icon-btn.is-active {
+  background-color: var(--overlay-strong);
+  color: var(--action-light);
+  border: 1px solid var(--action-edge);
+}
+
+.swipe-sheet-icon-btn-compare {
+  display: none;
+}
+
 .swipe-sheet-body {
   padding: var(--space-8) var(--space-9) var(--space-9);
   display: flex;
@@ -453,16 +463,25 @@
     height: var(--button-cmp);
   }
 
+  .swipe-sheet-icon-btn-compare {
+    display: inline-flex;
+  }
+
   .swipe-sheet-score strong {
     font-size: var(--score-phone);
   }
 
   .swipe-sheet-body {
-    padding: var(--space-7) var(--gutter-phone) calc(var(--space-9) + env(safe-area-inset-bottom, 0));
+    padding: var(--space-7) var(--gutter-phone) calc(var(--space-9) + env(safe-area-inset-bottom, 0px));
   }
 
   .swipe-sheet-prices {
     grid-template-columns: 1fr;
+  }
+
+  .swipe-sheet-footer-primary-row,
+  .swipe-sheet-btn-save {
+    display: none;
   }
 
   .swipe-sheet-footer-row {

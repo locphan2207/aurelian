@@ -112,6 +112,16 @@ export function SwipeDetailSheet({
             )}
             <button
               type="button"
+              className={`swipe-sheet-icon-btn swipe-sheet-icon-btn-compare${inCompare ? ' is-active' : ''}`}
+              onClick={onCompare}
+              aria-label={inCompare ? 'Comparing' : 'Compare'}
+              aria-pressed={inCompare}
+              title={inCompare ? 'Comparing' : 'Compare'}
+            >
+              <CompareIcon size={17} />
+            </button>
+            <button
+              type="button"
               className={`swipe-sheet-icon-btn${saved ? ' is-saved' : ''}`}
               onClick={onSave}
               aria-label={saved ? 'Remove from saved' : 'Save home'}
@@ -248,7 +258,7 @@ export function SwipeDetailSheet({
           )}
 
           <div className="swipe-sheet-footer">
-            <div className="swipe-sheet-footer-row">
+            <div className="swipe-sheet-footer-row swipe-sheet-footer-primary-row">
               {listing.url ? (
                 <a
                   className="swipe-sheet-btn-primary"

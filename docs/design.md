@@ -55,7 +55,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the fourth t
 - **All homes:** rows show chip · address with "Grade · beds" under it · short price and vs-estimate chip · 1-tap external-link icon button (44×44, opens Zillow/Redfin directly) · heart.
 - **New for you:** one card at a time showing the bright 200 px (~16:9) tap-to-expand Street View photo with corner score pill (or street mini-map fallback), facts with year built, compact 4 key numbers, compact 7-check summary, tags/verdict, and a single thumb action row combining skip (✕), info (i), a compact **Zillow ↗** / **Redfin ↗** button, and save (♥) above the tab bar.
 - **Map:** a search bar, filter tokens and a layer toggle on top; bottom sliding home cards show score, address, price, save heart, and a side-by-side **Details** + primary violet **Zillow ↗** / **Redfin ↗** action row.
-- **Detail sheets:** an icon-only external-link button sits in the top score header beside Save and Close (44×44 tap targets on phone), alongside the pinned bottom action bar (**Open on Zillow** / **Open on Redfin** and **Compare**).
+- **Detail sheets:** icon-only External link (`↗`), Compare, Save (`♥`), and Close (`✕`) buttons sit in the top score header (44×44 tap targets on phone), with no pinned bottom action bar on phone (`DetailPanel` hides `.detail-actions` on phone; `SwipeDetailSheet` keeps only Skip home and View on map in its bottom row).
 
 ## Colours
 
