@@ -468,6 +468,16 @@
   white-space: nowrap;
 }
 
+.all-homes-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.all-homes-ext-link {
+  display: none;
+}
+
 .all-homes-heart {
   width: var(--tap);
   height: var(--tap);
@@ -476,7 +486,7 @@
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
-  transition: color 150ms ease, background-color 150ms ease;
+  transition: color 150ms var(--ease), background-color 150ms var(--ease);
 }
 
 .all-homes-heart:hover {
@@ -707,9 +717,34 @@
   }
 
   .all-homes-row {
-    grid-template-columns: var(--chip) minmax(0, 1fr) auto var(--tap);
-    gap: var(--space-4);
+    grid-template-columns: var(--chip) minmax(0, 1fr) auto auto;
+    gap: var(--space-3);
     padding: var(--space-3) var(--space-1) var(--space-3) var(--space-3);
+  }
+
+  .all-homes-row-actions {
+    gap: 0;
+  }
+
+  .all-homes-ext-link {
+    width: var(--button-cmp);
+    height: var(--button-cmp);
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-soft);
+    transition: color 150ms var(--ease), background-color 150ms var(--ease);
+  }
+
+  .all-homes-ext-link:hover {
+    background-color: var(--raised-3);
+    color: var(--text);
+  }
+
+  .all-homes-heart {
+    width: var(--button-cmp);
+    height: var(--button-cmp);
   }
 
   .all-homes-grade-word,

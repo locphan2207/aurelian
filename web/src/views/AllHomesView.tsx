@@ -7,6 +7,7 @@ import {
   fmtShortPrice,
   gradeKey,
   gradeWord,
+  listingSourceLabel,
   PRICE_FLAG_COPY,
   resolvePriceFlag,
   vsEstimatePct,
@@ -28,6 +29,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   CloseIcon,
+  ExternalLinkIcon,
   HeartIcon,
   InfoIcon,
   LoaderIcon,
@@ -617,18 +619,33 @@ export function AllHomesView() {
 
                       <span className="all-homes-yard">{yardLabel}</span>
 
-                      <button
-                        type="button"
-                        className={`all-homes-heart${saved ? ' is-saved' : ''}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleSave(item.id);
-                        }}
-                        aria-label={saved ? `Unsave ${item.address}` : `Save ${item.address}`}
-                        aria-pressed={saved}
-                      >
-                        <HeartIcon size={17} filled={saved} />
-                      </button>
+                      <div className="all-homes-row-actions">
+                        {item.url && (
+                          <a
+                            className="all-homes-ext-link"
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={listingSourceLabel(item.url)}
+                            title={listingSourceLabel(item.url)}
+                          >
+                            <ExternalLinkIcon size={17} />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          className={`all-homes-heart${saved ? ' is-saved' : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSave(item.id);
+                          }}
+                          aria-label={saved ? `Unsave ${item.address}` : `Save ${item.address}`}
+                          aria-pressed={saved}
+                        >
+                          <HeartIcon size={17} filled={saved} />
+                        </button>
+                      </div>
                     </li>
                   );
                 })}
