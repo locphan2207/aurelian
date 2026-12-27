@@ -5,6 +5,8 @@ import {
   fmtShortPrice,
   gradeKey,
   gradeWord,
+  listingSourceLabel,
+  listingSourceShortLabel,
   PRICE_FLAG_COPY,
   resolvePriceFlag,
   vsEstimatePct,
@@ -14,6 +16,7 @@ import { MIN_SCORE_OPTIONS } from '@/components/allhomes/plainText';
 import {
   AlertTriangleIcon,
   CloseIcon,
+  ExternalLinkIcon,
   HeartIcon,
   InfoIcon,
   LayersIcon,
@@ -402,47 +405,47 @@ export function PhoneMapOverlay({
                   }
                 }}
               >
-                <div className={`map-phone-card-chip grade-fill-${gKey}`}>
-                  {item.score != null ? item.score : '—'}
-                </div>
-
-                <div className="map-phone-card-info">
-                  <strong className="fit map-phone-card-addr">{item.address}</strong>
-                  <span className="fit map-phone-card-sub">{subtitle}</span>
-                  <div className="map-phone-card-price-row">
-                    <span className="map-phone-card-price">
-                      {fmtShortPrice(item.asking)}
-                    </span>
-                    {vs ? (
-                      <span
-                        className={`map-phone-card-vs ${
-                          priceFlag === 'too_cheap' || vs.direction === 'over'
-                            ? 'is-problem'
-                            : priceFlag === 'low'
-                              ? 'is-caution'
-                              : vs.direction === 'under'
-                                ? 'is-under'
-                                : 'is-neutral'
-                        }`}
-                        title={
-                          priceFlag === 'too_cheap'
-                            ? PRICE_FLAG_COPY.too_cheap.heading
-                            : priceFlag === 'low'
-                              ? PRICE_FLAG_COPY.low.heading
-                              : undefined
-                        }
-                      >
-                        {priceFlag === 'too_cheap' && <AlertTriangleIcon size={12} />}
-                        {priceFlag === 'low' && <InfoIcon size={12} />}
-                        <span>{vs.label}</span>
-                      </span>
-                    ) : (
-                      <span className="map-phone-card-muted">No estimate</span>
-                    )}
+                <div className="map-phone-card-top">
+                  <div className={`map-phone-card-chip grade-fill-${gKey}`}>
+                    {item.score != null ? item.score : '—'}
                   </div>
-                </div>
 
-                <div className="map-phone-card-actions">
+                  <div className="map-phone-card-info">
+                    <strong className="fit map-phone-card-addr">{item.address}</strong>
+                    <span className="fit map-phone-card-sub">{subtitle}</span>
+                    <div className="map-phone-card-price-row">
+                      <span className="map-phone-card-price">
+                        {fmtShortPrice(item.asking)}
+                      </span>
+                      {vs ? (
+                        <span
+                          className={`map-phone-card-vs ${
+                            priceFlag === 'too_cheap' || vs.direction === 'over'
+                              ? 'is-problem'
+                              : priceFlag === 'low'
+                                ? 'is-caution'
+                                : vs.direction === 'under'
+                                  ? 'is-under'
+                                  : 'is-neutral'
+                          }`}
+                          title={
+                            priceFlag === 'too_cheap'
+                              ? PRICE_FLAG_COPY.too_cheap.heading
+                              : priceFlag === 'low'
+                                ? PRICE_FLAG_COPY.low.heading
+                                : undefined
+                          }
+                        >
+                          {priceFlag === 'too_cheap' && <AlertTriangleIcon size={12} />}
+                          {priceFlag === 'low' && <InfoIcon size={12} />}
+                          <span>{vs.label}</span>
+                        </span>
+                      ) : (
+                        <span className="map-phone-card-muted">No estimate</span>
+                      )}
+                    </div>
+                  </div>
+
                   <button
                     type="button"
                     className={`map-phone-card-heart${saved ? ' is-saved' : ''}`}
@@ -455,6 +458,9 @@ export function PhoneMapOverlay({
                   >
                     <HeartIcon size={17} filled={saved} />
                   </button>
+                </div>
+
+                <div className="map-phone-card-actions">
                   <button
                     type="button"
                     className="map-phone-card-details-btn"
@@ -466,6 +472,20 @@ export function PhoneMapOverlay({
                   >
                     Details
                   </button>
+                  {item.url && (
+                    <a
+                      className="map-phone-card-source-btn"
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={listingSourceLabel(item.url)}
+                      title={listingSourceLabel(item.url)}
+                    >
+                      <span>{listingSourceShortLabel(item.url)}</span>
+                      <ExternalLinkIcon size={14} />
+                    </a>
+                  )}
                 </div>
               </article>
             );

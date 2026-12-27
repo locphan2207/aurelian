@@ -11,6 +11,7 @@ import {
   gradeWord,
   isNewToday,
   listingSourceLabel,
+  listingSourceShortLabel,
   PRICE_FLAG_COPY,
   resolvePriceFlag,
   vsEstimatePct,
@@ -1147,6 +1148,21 @@ export function SwipeView() {
             >
               <InfoIcon size={20} />
             </button>
+
+            {current.url && (
+              <a
+                className="swipe-btn-source"
+                href={current.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={listingSourceLabel(current.url)}
+                title={listingSourceLabel(current.url)}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <span>{listingSourceShortLabel(current.url)}</span>
+                <ExternalLinkIcon size={15} />
+              </a>
+            )}
 
             <button
               type="button"

@@ -76,6 +76,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+
+.swipe-sheet-icon-btn:hover {
+  background-color: var(--overlay-strong);
 }
 
 .swipe-sheet-icon-btn.is-saved {
@@ -441,6 +446,11 @@
 
   .swipe-sheet-art {
     min-height: calc(var(--header-height) + var(--space-10) * 2);
+  }
+
+  .swipe-sheet-icon-btn {
+    width: var(--button-cmp);
+    height: var(--button-cmp);
   }
 
   .swipe-sheet-score strong {

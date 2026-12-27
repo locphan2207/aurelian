@@ -158,6 +158,18 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
         </div>
 
         <div className="detail-art-controls">
+          {listing.url && (
+            <a
+              className="detail-icon-btn"
+              href={listing.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={listingSourceLabel(listing.url)}
+              title={listingSourceLabel(listing.url)}
+            >
+              <ExternalLinkIcon size={17} />
+            </a>
+          )}
           <button
             type="button"
             className={`detail-icon-btn${saved ? ' is-saved' : ''}`}

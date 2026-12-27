@@ -619,6 +619,11 @@
     padding: var(--space-7);
   }
 
+  .detail-icon-btn {
+    width: var(--button-cmp);
+    height: var(--button-cmp);
+  }
+
   .detail-score-number {
     font-size: var(--score-phone);
   }

@@ -169,6 +169,14 @@ export function listingSourceLabel(url: string | null | undefined): string {
   return 'Open on Redfin';
 }
 
+export function listingSourceShortLabel(url: string | null | undefined): string {
+  if (!url) return 'Listing';
+  const lower = url.toLowerCase();
+  if (lower.includes('zillow.com')) return 'Zillow';
+  if (lower.includes('redfin.com')) return 'Redfin';
+  return 'Listing';
+}
+
 export function parseComps(comps: string | CompItem[] | null | undefined): CompItem[] {
   if (!comps) return [];
   if (Array.isArray(comps)) return comps;
