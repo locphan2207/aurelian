@@ -54,11 +54,11 @@
   gap: var(--space-1);
   height: var(--pill-phone);
   padding: 0 var(--space-2) 0 var(--space-5);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background-color: var(--raised-4);
   color: var(--text);
   font-size: var(--text-label);
-  font-weight: var(--weight-semi);
+  font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 
@@ -69,12 +69,12 @@
 .all-homes-token-remove {
   width: var(--space-10);
   height: var(--space-10);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-mini);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
 }
 
 .all-homes-token-remove:hover {
@@ -88,13 +88,13 @@
   gap: var(--space-2);
   height: var(--pill-phone);
   padding: 0 var(--space-5);
-  border-radius: var(--radius-pill);
-  border: 1.5px dashed var(--line-dashed);
+  border-radius: var(--radius-control);
+  border: 1px dashed var(--line-dashed);
   color: var(--text-soft);
   font-size: var(--text-label);
-  font-weight: var(--weight-semi);
+  font-weight: var(--weight-medium);
   white-space: nowrap;
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
 }
 
 .all-homes-add-filter:hover,

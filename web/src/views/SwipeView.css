@@ -257,10 +257,7 @@
 }
 
 .swipe-art-glow {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 60% 38%, var(--raised-5), transparent 68%);
-  pointer-events: none;
+  display: none;
 }
 
 .swipe-card-photo {
@@ -444,15 +441,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 140ms ease, background-color 140ms ease;
+  transition: transform 140ms var(--ease), background-color 140ms var(--ease);
 }
 
 .swipe-photo-expand-btn:hover {
-  transform: scale(1.06);
+  background-color: var(--card);
 }
 
 .swipe-photo-expand-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .swipe-card-unscored {
@@ -795,21 +792,21 @@
 .swipe-source-btn {
   min-height: var(--tap);
   padding: 0 var(--space-6);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background-color: var(--raised-3);
-  border: 1.5px solid var(--line-strong);
+  border: 1px solid var(--line-strong);
   color: var(--text);
   font-size: var(--text-body);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-medium);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   white-space: nowrap;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    transform 140ms ease;
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    transform 140ms var(--ease);
 }
 
 .swipe-source-btn:hover:not(:disabled) {
@@ -1290,11 +1287,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 140ms ease, background-color 140ms ease;
+  transition: transform 140ms var(--ease), background-color 140ms var(--ease);
 }
 
 .swipe-lightbox-close:hover {
-  transform: scale(1.06);
+  background-color: var(--card);
 }
 
 .swipe-lightbox-caption {
