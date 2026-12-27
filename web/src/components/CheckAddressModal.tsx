@@ -987,7 +987,7 @@ export function CheckAddressModal() {
                       onFocus={() => setDropdownOpen(true)}
                       onPaste={handleSearchPaste}
                       onKeyDown={handleSearchKeyDown}
-                      placeholder="Start typing a street address (e.g. 13631 Sutter Dr)…"
+                      placeholder="Street address (e.g. 13631 Sutter Dr)"
                       autoComplete="off"
                       maxLength={180}
                       disabled={submitting || resolvingPlaceId !== null}

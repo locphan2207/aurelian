@@ -96,7 +96,7 @@ export function Shell({ children }: ShellProps) {
             className="shell-guide-btn"
             onClick={openHowScoring}
           >
-            <InfoIcon size={15} />
+            <InfoIcon size={16} />
             <span>How scores work</span>
           </button>
 
@@ -115,13 +115,13 @@ export function Shell({ children }: ShellProps) {
               onClick={openCheckAddress}
             >
               {isChecking ? (
-                <LoaderIcon size={15} className="shell-check-spin" />
+                <LoaderIcon size={16} className="shell-check-spin" />
               ) : isCheckReady ? (
-                <CheckIcon size={15} />
+                <CheckIcon size={16} />
               ) : isCheckProblem ? (
-                <AlertTriangleIcon size={15} />
+                <AlertTriangleIcon size={16} />
               ) : (
-                <SearchIcon size={15} />
+                <SearchIcon size={16} />
               )}
               <span>{checkBtnLabel}</span>
             </button>
@@ -133,7 +133,7 @@ export function Shell({ children }: ShellProps) {
             aria-current={activeTab === 'saved' ? 'page' : undefined}
             onClick={() => setActiveTab(activeTab === 'saved' ? 'list' : 'saved')}
           >
-            <HeartIcon size={15} filled={activeTab === 'saved' || savedCount > 0} />
+            <HeartIcon size={16} filled={activeTab === 'saved' || savedCount > 0} />
             <span>Saved {savedCount}</span>
           </button>
 

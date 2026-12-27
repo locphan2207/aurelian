@@ -147,7 +147,7 @@ Reviewed with the unslop and design-taste-frontend skills; board H in the canvas
 - Icons: line icons from one set; the skip ✕ and info "i" glyphs were replaced.
 - Labels: sentence case, 13 px, no uppercase tracking.
 - Shadows: soft, with a faint light edge, instead of heavy black.
-- **Open:** the violet accent reads as a stock "AI app" purple. Options: sand/terracotta (OC stucco and tile), an off-white button with colour left to grades, or keep violet. Owner to choose.
+- **Decided (26 Dec 2026):** kept the solid violet accent (`#9e71fd`), removed `--page-glow` radial blobs and colored neon button/tag shadows, fixed the 1440 px desktop header overlap (`auto minmax(0, 1fr) auto`), quieted top-bar chrome to 8 px controls, capped weights at `600`, enabled `tabular-nums` globally, fixed the uppercase `Condition & repairs` label, and unified transitions to `cubic-bezier(0.22, 1, 0.36, 1)`.
 - Not yet updated: the "H. Score colours" board still shows the old indigo.
 
 ## Not designed yet
