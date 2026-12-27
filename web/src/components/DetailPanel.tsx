@@ -15,6 +15,7 @@ import { computeRateInsights, formatMissPct } from '@/lib/rates';
 import {
   AlertTriangleIcon,
   CloseIcon,
+  CompareIcon,
   ExternalLinkIcon,
   HeartIcon,
   InfoIcon,
@@ -170,6 +171,16 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
               <ExternalLinkIcon size={17} />
             </a>
           )}
+          <button
+            type="button"
+            className={`detail-icon-btn detail-icon-btn-compare${inCompare ? ' is-active' : ''}`}
+            onClick={handleCompareClick}
+            aria-label={compareLabel}
+            aria-pressed={inCompare}
+            title={compareLabel}
+          >
+            <CompareIcon size={17} />
+          </button>
           <button
             type="button"
             className={`detail-icon-btn${saved ? ' is-saved' : ''}`}

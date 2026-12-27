@@ -115,6 +115,16 @@
   color: var(--action);
 }
 
+.detail-icon-btn.is-active {
+  background-color: var(--overlay-strong);
+  color: var(--action-light);
+  border: 1px solid var(--action-edge);
+}
+
+.detail-icon-btn-compare {
+  display: none;
+}
+
 .detail-scroll {
   flex: 1;
   min-height: 0;
@@ -624,12 +634,16 @@
     height: var(--button-cmp);
   }
 
+  .detail-icon-btn-compare {
+    display: inline-flex;
+  }
+
   .detail-score-number {
     font-size: var(--score-phone);
   }
 
   .detail-body {
-    padding: var(--space-7) var(--gutter-phone) var(--space-6);
+    padding: var(--space-7) var(--gutter-phone) calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
   }
 
   .detail-address {
@@ -645,6 +659,6 @@
   }
 
   .detail-actions {
-    padding: var(--space-5) var(--gutter-phone) calc(var(--space-7) + env(safe-area-inset-bottom, 0));
+    display: none;
   }
 }
