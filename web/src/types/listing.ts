@@ -11,8 +11,11 @@ export type SortOption =
   | 'price_asc'
   | 'price_desc'
   | 'under_desc'
+  | 'sqft_desc'
+  | 'lot_desc'
   | 'yard_desc'
-  | 'newest';
+  | 'newest'
+  | 'oldest';
 
 export interface CompItem {
   address: string;

@@ -26,7 +26,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the third ta
   - Opens with the `80+` score filter active by default (removable in one tap via the `Score 80+ ×` token or Reset filters).
   - Filter row: tokens with ×, "+ Filter", sort, and "12 new today · newest first" on the right (switches sort to newest first).
   - The table takes the left; a detail panel (428 px) sits on the right.
-  - Table columns: score + grade word · address/city · asking · vs estimate · beds and size · free yard · save heart.
+  - Table columns: score + grade word · address (with city, beds, baths & year built below) · price (asking + vs-estimate pill stacked) · house area (with $/sq ft below) · lot area · on market (days listed) · save heart. Column headers are clickable to sort.
   - Footer line: "Showing 12 of 37 graded houses in Westminster, cheapest first".
 - **Detail panel**, top to bottom:
   - Grade-tinted art with the big score and grade word, and a save heart.

@@ -154,6 +154,23 @@ export function computeFreeYard(
   return null;
 }
 
+export function computeLotArea(
+  listing: Pick<GradeListing, 'lot' | 'type' | 'address' | 'hoa'>,
+): number | null {
+  if (listing.lot == null || Number.isNaN(listing.lot) || listing.lot <= 0) {
+    return null;
+  }
+  const isComplexSharedParcel =
+    listing.lot > 15_000 &&
+    (listing.type !== 'House' ||
+      listing.address.includes('#') ||
+      (listing.hoa != null && listing.hoa > 0));
+  if (isComplexSharedParcel) {
+    return null;
+  }
+  return Math.round(listing.lot);
+}
+
 export function formatFreeYard(
   listing: Pick<GradeListing, 'free_yard' | 'lot' | 'sqft' | 'type' | 'address' | 'hoa'>,
 ): string {
