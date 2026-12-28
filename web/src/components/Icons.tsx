@@ -17,6 +17,29 @@ const baseProps = (size: number, className?: string): SVGProps<SVGSVGElement> =>
   className,
 });
 
+export function AurelianLogoMark({ size = 28, className, ...rest }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+      {...rest}
+    >
+      <path
+        fill="var(--action)"
+        d="M 16 4.35 L 30 27.65 H 22.2 V 22.07 L 16 11.75 L 9.8 22.07 V 27.65 H 2 Z"
+      />
+      <path
+        fill="var(--grade-excellent)"
+        d="M 13.45 27.65 V 22.4 A 2.55 2.55 0 0 1 18.55 22.4 V 27.65 Z"
+      />
+    </svg>
+  );
+}
+
 export function LayersIcon({ size = 20, className, ...rest }: IconProps) {
   return (
     <svg {...baseProps(size, className)} {...rest}>

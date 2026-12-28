@@ -3,6 +3,7 @@ import { useAppState } from '@/context/AppStateContext';
 import type { TabId } from '@/types/listing';
 import {
   AlertTriangleIcon,
+  AurelianLogoMark,
   CheckIcon,
   HeartIcon,
   HomeIcon,
@@ -67,9 +68,7 @@ export function Shell({ children }: ShellProps) {
             onClick={() => setActiveTab('list')}
             aria-label="Aurelian home"
           >
-            <span className="shell-logo-mark" aria-hidden="true">
-              A
-            </span>
+            <AurelianLogoMark size={28} className="shell-logo-mark" />
             <span>Aurelian</span>
           </button>
         </div>

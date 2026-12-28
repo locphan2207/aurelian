@@ -42,15 +42,7 @@
 .shell-logo-mark {
   width: 28px;
   height: 28px;
-  border-radius: var(--radius-logo);
-  background-color: var(--action);
-  color: var(--text-on-fill);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display);
-  font-weight: var(--weight-semi);
-  font-size: var(--text-body);
+  display: block;
   flex: none;
 }
 

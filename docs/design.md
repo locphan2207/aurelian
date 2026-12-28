@@ -21,6 +21,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the third ta
 
 **Desktop (mocked at 1440 × 900)**
 - Header: logo left, the two main tabs (`All homes`, `Map`) as a segmented pill in the centre, and actions (`How scores work`, `Check address`, `Saved N`, sign-in/user) on the right.
+  - Brand mark (V1): bare 2-path A-frame (`--action` `#9e71fd`) with an arched doorway (`--grade-excellent` `#acffbd` on dark grounds; adaptive `--grade-excellent-deep` `#01d587` on light grounds in the favicon), backed by standalone vectors in `web/public/logo.svg` and `web/public/favicon.svg`.
 - **All homes:**
   - Opens with the `80+` score filter active by default (removable in one tap via the `Score 80+ ×` token or Reset filters).
   - Filter row: tokens with ×, "+ Filter", sort, and "12 new today · newest first" on the right (switches sort to newest first).
