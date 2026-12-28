@@ -79,6 +79,7 @@ Rules:
 - "% under" chips are green-tinted; "% over" chips are red-tinted.
 - **Skip is neutral grey, not red.** Skipping is a choice, not a problem.
 - No orange anywhere: it read as a warning even on high scores.
+- **Scrollbars stay neutral graphite** (transparent track, slim pill thumb in translucent white that brightens on hover/drag; never violet or grade colours, and mobile horizontal pill/card strips keep scrollbars hidden).
 
 ## Type
 

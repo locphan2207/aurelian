@@ -108,6 +108,14 @@
   --shadow-action: inset 0 1px 0 rgba(255,255,255,.18), 0 8px 20px -12px rgba(0,0,0,.6);
   --shadow-tag: 0 8px 20px -10px rgba(0,0,0,.6);
 
+  /* Scrollbars (neutral translucent light-grey on dark graphite, never violet or grade colours) */
+  --scrollbar-size: 10px;
+  --scrollbar-inset: 2px;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgba(255,255,255,.16);
+  --scrollbar-thumb-hover: rgba(255,255,255,.28);
+  --scrollbar-thumb-active: rgba(255,255,255,.40);
+
   /* Page background stays neutral graphite (radial blobs removed) */
   --page-glow: none;
 }
