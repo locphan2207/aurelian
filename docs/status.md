@@ -1,5 +1,15 @@
 # Status, results, and published pages
 
+## Live web deploy on 28 Dec 2026 (Monthly cost & bargaining card redesign: #81)
+
+- **Live web app:** https://aurelian.cloud.run (`aurelian-web` in `us-west1`, revision `aurelian-web-00026-9vn` serving `100%` traffic, image `us-west1-docker.pkg.dev/aurelian-house-grader/cloud-run-source-deploy/aurelian-web:pr81-20261228`, Cloud Build `1ff7dfda-25f3-4c82-b0b5-b1631de372c9`, replacing `aurelian-web-00025-r2n` / `v1-logo-20261228`). Publishes PR #81 (redesigned Monthly cost & bargaining card with the Match 5.5% payment target, `web/src/lib/rates.ts`, `web/src/components/RateBargainCard.tsx`, `web/src/components/RateBargainCard.css`) along with latest `main`.
+- **Live verification:**
+  - `GET /api/health` → `200 OK` (`{"ok":true}`)
+  - `GET /` → `200 OK` (references `/assets/index-BSPK64jD.js` and `/assets/index-C6B8ivQx.css`)
+  - `GET /assets/index-BSPK64jD.js` → `200 OK` (contains `Realistic ask`, `Seller rate help`, `Match `, and `rate-row-split`)
+  - `GET /assets/index-C6B8ivQx.css` → `200 OK` (contains `rate-row-split`)
+- **Data / grading:** Web-only deployment (**0** RentCast API calls; graded listings and backtest metrics remain unchanged from the 23 Dec 2026 regrade below).
+
 ## Live web deploy on 28 Dec 2026 (V1 vector logo & adaptive SVG favicon: #79)
 
 - **Live web app:** https://aurelian.cloud.run (`aurelian-web` in `us-west1`, revision `aurelian-web-00025-r2n` serving `100%` traffic, image `us-west1-docker.pkg.dev/aurelian-house-grader/cloud-run-source-deploy/aurelian-web:v1-logo-20261228`, replacing `aurelian-web-00024-g5l` / `pr78-20261228`). Publishes PR #79 (`web/public/logo.svg`, `web/public/favicon.svg`, `<link rel="icon" ...>` in `web/index.html`, and `AurelianLogoMark` in the header/sidebar) along with latest `main`.
