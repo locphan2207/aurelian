@@ -7,7 +7,6 @@ import {
   HeartIcon,
   HomeIcon,
   InfoIcon,
-  LayersIcon,
   LoaderIcon,
   LogOutIcon,
   MapIcon,
@@ -24,7 +23,6 @@ interface ShellProps {
 }
 
 const DESKTOP_TABS: ReadonlyArray<{ id: TabId; label: string }> = [
-  { id: 'swipe', label: 'New for you' },
   { id: 'list', label: 'All homes' },
   { id: 'map', label: 'Map' },
 ];
@@ -180,16 +178,6 @@ export function Shell({ children }: ShellProps) {
       <main className="shell-main">{children}</main>
 
       <nav className="shell-tabbar" aria-label="Mobile views">
-        <button
-          type="button"
-          className={`shell-tabbar-btn${activeTab === 'swipe' ? ' is-active' : ''}`}
-          aria-current={activeTab === 'swipe' ? 'page' : undefined}
-          onClick={() => setActiveTab('swipe')}
-        >
-          <LayersIcon size={20} />
-          <span>New</span>
-        </button>
-
         <button
           type="button"
           className={`shell-tabbar-btn${activeTab === 'list' ? ' is-active' : ''}`}

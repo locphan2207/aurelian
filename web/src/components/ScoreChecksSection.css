@@ -164,7 +164,7 @@
   line-height: 1.35;
 }
 
-/* Compact variant for SwipeView 290px right rail */
+/* Compact variant for narrow side rails */
 .score-checks.is-compact {
   gap: var(--space-3);
 }
