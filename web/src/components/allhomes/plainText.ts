@@ -1,5 +1,11 @@
 import type { FilterState, GradeListing, SortOption } from '@/types/listing';
-import { computeFreeYard, fmtShortPrice, gradeWord, resolvePriceFlag } from '@/lib/format';
+import {
+  computeFreeYard,
+  computeLotArea,
+  fmtShortPrice,
+  gradeWord,
+  resolvePriceFlag,
+} from '@/lib/format';
 import { isHighFloodZone } from '@/lib/filter';
 
 export type CheckKey = 'price' | 'lot' | 'schools' | 'bones' | 'hazards' | 'road' | 'resale';
@@ -152,6 +158,18 @@ export const SORT_OPTIONS: readonly { value: SortOption; label: string; shortLab
     footerLabel: 'biggest discount first',
   },
   {
+    value: 'sqft_desc',
+    label: 'Largest house',
+    shortLabel: 'House area',
+    footerLabel: 'largest house first',
+  },
+  {
+    value: 'lot_desc',
+    label: 'Largest lot',
+    shortLabel: 'Lot area',
+    footerLabel: 'largest lot first',
+  },
+  {
     value: 'yard_desc',
     label: 'Largest free yard',
     shortLabel: 'Free yard',
@@ -159,9 +177,15 @@ export const SORT_OPTIONS: readonly { value: SortOption; label: string; shortLab
   },
   {
     value: 'newest',
-    label: 'Newest first',
+    label: 'Newest on market',
     shortLabel: 'Newest',
-    footerLabel: 'newest first',
+    footerLabel: 'newest on market first',
+  },
+  {
+    value: 'oldest',
+    label: 'Longest on market',
+    shortLabel: 'Longest listed',
+    footerLabel: 'longest on market first',
   },
 ];
 
@@ -465,15 +489,76 @@ export function isSharedLot(
   return false;
 }
 
+export function formatHouseAreaCell(listing: Pick<GradeListing, 'sqft'>): string {
+  if (listing.sqft == null || Number.isNaN(listing.sqft) || listing.sqft <= 0) {
+    return '—';
+  }
+  return `${Math.round(listing.sqft).toLocaleString('en-US')} sq ft`;
+}
+
+export function formatPricePerSqftCell(
+  listing: Pick<GradeListing, 'per_sqft' | 'asking' | 'sqft'>,
+): string | null {
+  let perSqft: number | null = null;
+  if (listing.per_sqft != null && !Number.isNaN(listing.per_sqft) && listing.per_sqft > 0) {
+    perSqft = Math.round(listing.per_sqft);
+  } else if (
+    listing.asking > 0 &&
+    listing.sqft != null &&
+    !Number.isNaN(listing.sqft) &&
+    listing.sqft > 0
+  ) {
+    perSqft = Math.round(listing.asking / listing.sqft);
+  }
+  if (perSqft == null) return null;
+  return `$${perSqft.toLocaleString('en-US')}/sq ft`;
+}
+
+export function formatLotAreaCell(
+  listing: Pick<GradeListing, 'lot' | 'type' | 'address' | 'hoa'>,
+): string {
+  const lot = computeLotArea(listing);
+  if (lot != null) {
+    return `${lot.toLocaleString('en-US')} sq ft`;
+  }
+  if (isSharedLot(listing)) return 'Shared';
+  return '—';
+}
+
 export function formatFreeYardCell(
   listing: Pick<GradeListing, 'free_yard' | 'lot' | 'sqft' | 'type' | 'address' | 'hoa'>,
 ): string {
   const yard = computeFreeYard(listing);
-  if (yard != null) {
-    return Math.max(0, yard).toLocaleString('en-US');
+  if (isSharedLot(listing) && (yard == null || yard <= 0)) {
+    return 'Shared';
   }
-  if (isSharedLot(listing)) return 'Shared';
+  if (yard != null) {
+    return `${Math.max(0, yard).toLocaleString('en-US')} sq ft`;
+  }
   return '—';
+}
+
+export function formatDaysOnMarketCell(daysListed: number | null | undefined): string {
+  if (daysListed == null || Number.isNaN(daysListed) || daysListed < 0) {
+    return '—';
+  }
+  const days = Math.round(daysListed);
+  if (days === 0) return 'Today';
+  if (days === 1) return '1 day';
+  return `${days.toLocaleString('en-US')} days`;
+}
+
+export function formatAddressMeta(
+  listing: Pick<GradeListing, 'city' | 'beds' | 'baths' | 'built'>,
+): string {
+  const parts: string[] = [];
+  if (listing.city) parts.push(listing.city);
+  if (listing.beds != null) parts.push(`${listing.beds} bd`);
+  if (listing.baths != null) parts.push(`${listing.baths} ba`);
+  if (listing.built != null && !Number.isNaN(listing.built) && listing.built > 0) {
+    parts.push(String(Math.round(listing.built)));
+  }
+  return parts.join(' · ');
 }
 
 export function hasTsunamiFlag(tsunami: boolean | string | null | undefined): boolean {

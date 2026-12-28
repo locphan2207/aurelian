@@ -17,10 +17,13 @@ import { FilterPopover } from '@/components/allhomes/FilterPopover';
 import {
   buildTableFooterText,
   CORE_OC_CITIES,
-  formatFreeYardCell,
+  formatAddressMeta,
+  formatDaysOnMarketCell,
   formatGradeFilterLabel,
+  formatHouseAreaCell,
+  formatLotAreaCell,
+  formatPricePerSqftCell,
   formatPriceRangeToken,
-  FREE_YARD_TOOLTIP,
   SORT_OPTIONS,
 } from '@/components/allhomes/plainText';
 import {
@@ -41,13 +44,6 @@ interface FilterTokenItem {
   id: string;
   label: string;
   onRemove: () => void;
-}
-
-function formatBedsSize(item: GradeListing): string {
-  const parts: string[] = [];
-  if (item.beds != null) parts.push(`${item.beds} bd`);
-  if (item.sqft != null) parts.push(`${item.sqft.toLocaleString('en-US')} sq ft`);
-  return parts.join(' · ') || '—';
 }
 
 export function AllHomesView() {
@@ -76,10 +72,7 @@ export function AllHomesView() {
   } = useAppState();
 
   const [filterOpen, setFilterOpen] = useState(false);
-  const [yardTipHover, setYardTipHover] = useState(false);
-  const [yardTipPinned, setYardTipPinned] = useState(false);
   const [phoneDetailOpen, setPhoneDetailOpen] = useState(false);
-  const yardTipOpen = yardTipHover || yardTipPinned;
 
   const selectedListing = useMemo(
     () => filteredListings.find((item) => item.id === selectedId) ?? filteredListings[0] ?? null,
@@ -504,149 +497,225 @@ export function AllHomesView() {
             </div>
           ) : (
             <>
-              <div className="all-homes-thead" role="row">
-                <span>Score</span>
-                <span>Address</span>
-                <span>Asking</span>
-                <span>Vs estimate</span>
-                <span>Size</span>
-                <span
-                  className="all-homes-yard-head"
-                  onMouseEnter={() => setYardTipHover(true)}
-                  onMouseLeave={() => setYardTipHover(false)}
-                >
-                  <button
-                    type="button"
-                    className="all-homes-yard-info-btn"
-                    aria-label="About free yard"
-                    aria-expanded={yardTipOpen}
-                    aria-describedby="free-yard-tooltip"
-                    onFocus={() => setYardTipHover(true)}
-                    onBlur={() => {
-                      setYardTipHover(false);
-                      setYardTipPinned(false);
-                    }}
-                    onClick={() => setYardTipPinned((prev) => !prev)}
-                  >
-                    <span>Free yard</span>
-                    <InfoIcon size={14} />
-                  </button>
-                  <span
-                    id="free-yard-tooltip"
-                    role="tooltip"
-                    className={`all-homes-tooltip${yardTipOpen ? ' is-visible' : ''}`}
-                  >
-                    <strong>Free yard</strong>
-                    {FREE_YARD_TOOLTIP}
-                  </span>
-                </span>
-                <span aria-hidden="true" />
-              </div>
+              <div className="all-homes-table-scroll">
+                <div className="all-homes-table-inner">
+                  <div className="all-homes-thead" role="row">
+                    <button
+                      type="button"
+                      className={`all-homes-col-sort${sortBy === 'score_desc' ? ' is-active' : ''}`}
+                      onClick={() => setSortBy('score_desc')}
+                      aria-label="Sort by best score first"
+                    >
+                      <span>Score</span>
+                      {sortBy === 'score_desc' && (
+                        <ChevronDownIcon size={12} className="all-homes-col-chevron" />
+                      )}
+                    </button>
 
-              <ul className="all-homes-list" aria-label="Graded homes list">
-                {filteredListings.map((item) => {
-                  const gKey = gradeKey(item.score);
-                  const gWord = gradeWord(item.score);
-                  const vs = vsEstimatePct(item.asking, item.estimate);
-                  const priceFlag = resolvePriceFlag(item);
-                  const saved = savedIds.has(item.id);
-                  const isSelected = selectedListing?.id === item.id;
-                  const yardLabel = formatFreeYardCell(item);
+                    <span>Address</span>
 
-                  const vsBadge = vs ? (
-                    <span
-                      className={`all-homes-vs ${
-                        priceFlag === 'too_cheap' || vs.direction === 'over'
-                          ? 'is-problem'
-                          : priceFlag === 'low'
-                            ? 'is-caution'
-                            : vs.direction === 'under'
-                              ? 'is-under'
-                              : 'is-at'
+                    <button
+                      type="button"
+                      className={`all-homes-col-sort${
+                        sortBy === 'price_asc' || sortBy === 'price_desc' ? ' is-active' : ''
                       }`}
-                      title={
-                        priceFlag === 'too_cheap'
-                          ? PRICE_FLAG_COPY.too_cheap.heading
-                          : priceFlag === 'low'
-                            ? PRICE_FLAG_COPY.low.heading
-                            : undefined
+                      onClick={() =>
+                        setSortBy(sortBy === 'price_asc' ? 'price_desc' : 'price_asc')
+                      }
+                      aria-label={
+                        sortBy === 'price_asc'
+                          ? 'Sort by highest asking price first'
+                          : 'Sort by lowest asking price first'
                       }
                     >
-                      {priceFlag === 'too_cheap' && <AlertTriangleIcon size={13} />}
-                      {priceFlag === 'low' && <InfoIcon size={13} />}
-                      <span>{vs.label}</span>
-                    </span>
-                  ) : (
-                    <span className="all-homes-muted">No estimate</span>
-                  );
+                      <span>Price</span>
+                      {(sortBy === 'price_asc' || sortBy === 'price_desc') && (
+                        <ChevronDownIcon
+                          size={12}
+                          className={`all-homes-col-chevron${
+                            sortBy === 'price_asc' ? ' is-asc' : ''
+                          }`}
+                        />
+                      )}
+                    </button>
 
-                  return (
-                    <li
-                      key={item.id}
-                      tabIndex={0}
-                      className={`all-homes-row${isSelected ? ' is-selected' : ''}`}
-                      aria-selected={isSelected}
-                      onClick={() => handleRowSelect(item)}
-                      onKeyDown={(e) => handleRowKeyDown(e, item)}
+                    <button
+                      type="button"
+                      className={`all-homes-col-sort is-right${
+                        sortBy === 'sqft_desc' ? ' is-active' : ''
+                      }`}
+                      onClick={() => setSortBy('sqft_desc')}
+                      aria-label="Sort by largest house area first"
                     >
-                      <span className="all-homes-grade">
-                        <span className={`all-homes-chip grade-fill-${gKey}`}>
-                          {item.score != null ? item.score : '—'}
-                        </span>
-                        <span className="all-homes-grade-word">{gWord}</span>
-                      </span>
+                      <span>House</span>
+                      {sortBy === 'sqft_desc' && (
+                        <ChevronDownIcon size={12} className="all-homes-col-chevron" />
+                      )}
+                    </button>
 
-                      <div className="all-homes-addr">
-                        <strong className="fit">{item.address}</strong>
-                        <span className="all-homes-addr-city fit">{item.city}</span>
-                        <span className="all-homes-addr-phone fit">
-                          <em>{gWord}</em>
-                          {item.beds != null ? ` · ${item.beds} bd` : ''}
-                        </span>
-                      </div>
+                    <button
+                      type="button"
+                      className={`all-homes-col-sort is-right${
+                        sortBy === 'lot_desc' ? ' is-active' : ''
+                      }`}
+                      onClick={() => setSortBy('lot_desc')}
+                      aria-label="Sort by largest lot area first"
+                    >
+                      <span>Lot</span>
+                      {sortBy === 'lot_desc' && (
+                        <ChevronDownIcon size={12} className="all-homes-col-chevron" />
+                      )}
+                    </button>
 
-                      <div className="all-homes-price-col">
-                        <span className="all-homes-price">{fmtShortPrice(item.asking)}</span>
-                        <span className="all-homes-vs-phone">{vsBadge}</span>
-                      </div>
+                    <button
+                      type="button"
+                      className={`all-homes-col-sort is-right${
+                        sortBy === 'newest' || sortBy === 'oldest' ? ' is-active' : ''
+                      }`}
+                      onClick={() => setSortBy(sortBy === 'newest' ? 'oldest' : 'newest')}
+                      aria-label={
+                        sortBy === 'newest'
+                          ? 'Sort by longest on market first'
+                          : 'Sort by newest on market first'
+                      }
+                      title="Days on market"
+                    >
+                      <span>On market</span>
+                      {(sortBy === 'newest' || sortBy === 'oldest') && (
+                        <ChevronDownIcon
+                          size={12}
+                          className={`all-homes-col-chevron${
+                            sortBy === 'newest' ? ' is-asc' : ''
+                          }`}
+                        />
+                      )}
+                    </button>
 
-                      <span className="all-homes-vs-slot">{vsBadge}</span>
+                    <span aria-hidden="true" />
+                  </div>
 
-                      <span className="all-homes-size">{formatBedsSize(item)}</span>
+                  <ul className="all-homes-list" aria-label="Graded homes list">
+                    {filteredListings.map((item) => {
+                      const gKey = gradeKey(item.score);
+                      const gWord = gradeWord(item.score);
+                      const vs = vsEstimatePct(item.asking, item.estimate);
+                      const priceFlag = resolvePriceFlag(item);
+                      const saved = savedIds.has(item.id);
+                      const isSelected = selectedListing?.id === item.id;
+                      const addressMeta = formatAddressMeta(item);
+                      const houseLabel = formatHouseAreaCell(item);
+                      const perSqftLabel = formatPricePerSqftCell(item);
+                      const lotLabel = formatLotAreaCell(item);
+                      const daysLabel = formatDaysOnMarketCell(item.days_listed);
 
-                      <span className="all-homes-yard">{yardLabel}</span>
-
-                      <div className="all-homes-row-actions">
-                        {item.url && (
-                          <a
-                            className="all-homes-ext-link"
-                            href={item.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            aria-label={listingSourceLabel(item.url)}
-                            title={listingSourceLabel(item.url)}
-                          >
-                            <ExternalLinkIcon size={17} />
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          className={`all-homes-heart${saved ? ' is-saved' : ''}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleSave(item.id);
-                          }}
-                          aria-label={saved ? `Unsave ${item.address}` : `Save ${item.address}`}
-                          aria-pressed={saved}
+                      const vsBadge = vs ? (
+                        <span
+                          className={`all-homes-vs ${
+                            priceFlag === 'too_cheap' || vs.direction === 'over'
+                              ? 'is-problem'
+                              : priceFlag === 'low'
+                                ? 'is-caution'
+                                : vs.direction === 'under'
+                                  ? 'is-under'
+                                  : 'is-at'
+                          }`}
+                          title={
+                            priceFlag === 'too_cheap'
+                              ? PRICE_FLAG_COPY.too_cheap.heading
+                              : priceFlag === 'low'
+                                ? PRICE_FLAG_COPY.low.heading
+                                : undefined
+                          }
                         >
-                          <HeartIcon size={17} filled={saved} />
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                          {priceFlag === 'too_cheap' && <AlertTriangleIcon size={12} />}
+                          {priceFlag === 'low' && <InfoIcon size={12} />}
+                          <span>{vs.label}</span>
+                        </span>
+                      ) : (
+                        <span className="all-homes-muted">No estimate</span>
+                      );
+
+                      return (
+                        <li
+                          key={item.id}
+                          tabIndex={0}
+                          className={`all-homes-row${isSelected ? ' is-selected' : ''}`}
+                          aria-selected={isSelected}
+                          onClick={() => handleRowSelect(item)}
+                          onKeyDown={(e) => handleRowKeyDown(e, item)}
+                        >
+                          <span className="all-homes-grade">
+                            <span className={`all-homes-chip grade-fill-${gKey}`}>
+                              {item.score != null ? item.score : '—'}
+                            </span>
+                            <span className="all-homes-grade-word">{gWord}</span>
+                          </span>
+
+                          <div className="all-homes-addr">
+                            <strong className="fit">{item.address}</strong>
+                            <span className="all-homes-addr-city fit">{addressMeta}</span>
+                            <span className="all-homes-addr-phone fit">
+                              <em>{gWord}</em>
+                              {item.beds != null ? ` · ${item.beds} bd` : ''}
+                              {item.days_listed != null && item.days_listed >= 0
+                                ? ` · ${
+                                    Math.round(item.days_listed) === 0
+                                      ? 'Today'
+                                      : `${Math.round(item.days_listed)}d`
+                                  }`
+                                : ''}
+                            </span>
+                          </div>
+
+                          <div className="all-homes-price-col">
+                            <span className="all-homes-price">{fmtShortPrice(item.asking)}</span>
+                            <span className="all-homes-vs-sub">{vsBadge}</span>
+                          </div>
+
+                          <div className="all-homes-metric all-homes-house-col">
+                            <span className="all-homes-house-sqft">{houseLabel}</span>
+                            {perSqftLabel && (
+                              <span className="all-homes-house-per-sqft">{perSqftLabel}</span>
+                            )}
+                          </div>
+
+                          <span className="all-homes-metric all-homes-lot">{lotLabel}</span>
+
+                          <span className="all-homes-metric all-homes-days">{daysLabel}</span>
+
+                          <div className="all-homes-row-actions">
+                            {item.url && (
+                              <a
+                                className="all-homes-ext-link"
+                                href={item.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label={listingSourceLabel(item.url)}
+                                title={listingSourceLabel(item.url)}
+                              >
+                                <ExternalLinkIcon size={17} />
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              className={`all-homes-heart${saved ? ' is-saved' : ''}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSave(item.id);
+                              }}
+                              aria-label={saved ? `Unsave ${item.address}` : `Save ${item.address}`}
+                              aria-pressed={saved}
+                            >
+                              <HeartIcon size={17} filled={saved} />
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
 
               <div className="all-homes-footer">{footerText}</div>
             </>

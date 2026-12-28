@@ -1,5 +1,11 @@
 import type { FilterState, GradeListing, SortOption } from '@/types/listing';
-import { computeFreeYard, gradeKey, resolvePriceFlag, vsEstimatePct } from '@/lib/format';
+import {
+  computeFreeYard,
+  computeLotArea,
+  gradeKey,
+  resolvePriceFlag,
+  vsEstimatePct,
+} from '@/lib/format';
 import { normalizeBargainLevel } from '@/lib/rates';
 
 export function sortListingsDefault(listings: GradeListing[]): GradeListing[] {
@@ -140,6 +146,18 @@ export function filterAndSortListings(
         const bVs = vsEstimatePct(b.asking, b.estimate)?.signedPct ?? -999;
         return bVs - aVs;
       }
+      case 'sqft_desc': {
+        const aSqft = a.sqft != null && a.sqft > 0 ? a.sqft : -1;
+        const bSqft = b.sqft != null && b.sqft > 0 ? b.sqft : -1;
+        if (aSqft !== bSqft) return bSqft - aSqft;
+        return (b.score ?? -1) - (a.score ?? -1);
+      }
+      case 'lot_desc': {
+        const aLot = computeLotArea(a) ?? -1;
+        const bLot = computeLotArea(b) ?? -1;
+        if (aLot !== bLot) return bLot - aLot;
+        return (b.score ?? -1) - (a.score ?? -1);
+      }
       case 'yard_desc': {
         const aYard = computeFreeYard(a) ?? -1;
         const bYard = computeFreeYard(b) ?? -1;
@@ -150,6 +168,12 @@ export function filterAndSortListings(
         const bDays = b.days_listed ?? Number.MAX_SAFE_INTEGER;
         if (aDays !== bDays) return aDays - bDays;
         return (b.first_seen_at ?? '').localeCompare(a.first_seen_at ?? '');
+      }
+      case 'oldest': {
+        const aDays = a.days_listed ?? -1;
+        const bDays = b.days_listed ?? -1;
+        if (aDays !== bDays) return bDays - aDays;
+        return (a.first_seen_at ?? '').localeCompare(b.first_seen_at ?? '');
       }
     }
   });
