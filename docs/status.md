@@ -1,5 +1,15 @@
 # Status, results, and published pages
 
+## Live web deploy on 28 Dec 2026 (V1 vector logo & adaptive SVG favicon: #79)
+
+- **Live web app:** https://aurelian.cloud.run (`aurelian-web` in `us-west1`, revision `aurelian-web-00025-r2n` serving `100%` traffic, image `us-west1-docker.pkg.dev/aurelian-house-grader/cloud-run-source-deploy/aurelian-web:v1-logo-20261228`, replacing `aurelian-web-00024-g5l` / `pr78-20261228`). Publishes PR #79 (`web/public/logo.svg`, `web/public/favicon.svg`, `<link rel="icon" ...>` in `web/index.html`, and `AurelianLogoMark` in the header/sidebar) along with latest `main`.
+- **Live verification:**
+  - `GET /api/health` → `200 OK` (`{"ok":true}`)
+  - `GET /favicon.svg` → `200 OK` (`image/svg+xml`, `#9e71fd` arch with adaptive `#acffbd` dark / `#01d587` light door)
+  - `GET /logo.svg` → `200 OK` (`image/svg+xml`, `<title>Aurelian</title>`, `#9e71fd` / `#acffbd`)
+  - `GET /` → `200 OK` (includes `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`, built JS/CSS assets return `200 OK`, and rendered DOM mounts the inline `AurelianLogoMark` SVG)
+- **Data / grading:** Web-only deployment (**0** RentCast API calls; graded listings and backtest metrics remain unchanged from the 23 Dec 2026 regrade below).
+
 ## Live results on 23 Dec 2026 (Data & rent accuracy release: #63, #64, #65)
 
 - **Live web app:** https://aurelian.cloud.run (`aurelian-web` revision `aurelian-web-00016-4rl`, image `release63-64-65-20261223`, `/api/health` 200 OK). Adds `"Recent sales may be missing"` notice (`recent_sales_gap`) for cities without a recent Redfin sold file, size-adjusted HUD SAFMR FY2026 house rent ranges, and removes the remaining `"Walk away"` wording from the built bundle.
