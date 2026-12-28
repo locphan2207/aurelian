@@ -22,6 +22,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the third ta
 **Desktop (mocked at 1440 × 900)**
 - Header: logo left, the two main tabs (`All homes`, `Map`) as a segmented pill in the centre, and actions (`How scores work`, `Check address`, `Saved N`, sign-in/user) on the right.
 - **All homes:**
+  - Opens with the `80+` score filter active by default (removable in one tap via the `Score 80+ ×` token or Reset filters).
   - Filter row: tokens with ×, "+ Filter", sort, and "12 new today · newest first" on the right (switches sort to newest first).
   - The table takes the left; a detail panel (428 px) sits on the right.
   - Table columns: score + grade word · address/city · asking · vs estimate · beds and size · free yard · save heart.
@@ -36,7 +37,8 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the third ta
   - Seven check cards, tags, and a "Sold nearby" box with recent sales.
   - Buttons: **Open on Redfin** / **Open on Zillow** (violet) and Compare (outline).
 - **Map:**
-  - Filter row: tokens with ×, "+ Filter", and "12 new today · see newest →" on the right (opens All homes sorted newest first).
+  - Shares the same filter state as All homes, so it opens with the `80+` score pill active by default (removable in one tap via `All`, tapping `80+` again, or `Clear filters`).
+  - Filter row: score pills (`All`, `55+`, `70+`, `80+`, `85+`), tokens with ×, "+ Filter", and "12 new today · see newest →" on the right (opens All homes sorted newest first).
   - Price tags with a grade dot; saved homes show as violet tags with a heart.
   - The selected home has a ring and a tag ("93 · $968K · 17% under").
   - "64 homes in view · show as list", and zoom buttons.

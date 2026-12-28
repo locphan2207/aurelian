@@ -37,7 +37,8 @@ export function SavedView() {
     skippedIds,
     toggleSave,
     unskipListing,
-    setSelectedId,
+    openListingDetails,
+    openListingOnMap,
     setActiveTab,
     compareIds,
     toggleCompare,
@@ -288,10 +289,7 @@ export function SavedView() {
                     <button
                       type="button"
                       className="saved-address-btn"
-                      onClick={() => {
-                        setSelectedId(item.id);
-                        setActiveTab('list');
-                      }}
+                      onClick={() => openListingDetails(item.id)}
                     >
                       <strong className="fit">{item.address}</strong>
                       <span className="fit">
@@ -357,10 +355,7 @@ export function SavedView() {
                   <button
                     type="button"
                     className="saved-action-chip"
-                    onClick={() => {
-                      setSelectedId(item.id);
-                      setActiveTab('list');
-                    }}
+                    onClick={() => openListingDetails(item.id)}
                   >
                     <HomeIcon size={15} />
                     <span>Inspect</span>
@@ -369,10 +364,7 @@ export function SavedView() {
                   <button
                     type="button"
                     className="saved-action-chip"
-                    onClick={() => {
-                      setSelectedId(item.id);
-                      setActiveTab('map');
-                    }}
+                    onClick={() => openListingOnMap(item.id)}
                   >
                     <MapIcon size={15} />
                     <span>View on map</span>

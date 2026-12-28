@@ -119,8 +119,7 @@ export function CompareModal() {
     clearCompare,
     showCompare,
     setShowCompare,
-    setSelectedId,
-    setActiveTab,
+    openListingOnMap,
   } = useAppState();
 
   const [rateMode, setRateMode] = useState<RateMode>('now');
@@ -719,9 +718,8 @@ export function CompareModal() {
                           type="button"
                           className="compare-map-btn"
                           onClick={() => {
-                            setSelectedId(item.id);
                             setShowCompare(false);
-                            setActiveTab('map');
+                            openListingOnMap(item.id);
                           }}
                         >
                           <MapIcon size={15} />

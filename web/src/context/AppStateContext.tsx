@@ -13,6 +13,7 @@ import {
 import type { User } from 'firebase/auth';
 import {
   DEFAULT_FILTERS,
+  INITIAL_FILTERS,
   type FilterState,
   type GradeListing,
   type SortOption,
@@ -180,6 +181,7 @@ export interface AppStateContextValue {
   selectedId: string | null;
   setSelectedId: (id: string | null) => void;
   openListingDetails: (listingId: string) => void;
+  openListingOnMap: (listingId: string) => void;
   phoneDetailRequestId: number;
   compareIds: string[];
   toggleCompare: (listingId: string) => void;
@@ -232,7 +234,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState<boolean>(false);
 
-  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [sortBy, setSortBy] = useState<SortOption>('score_desc');
   const [mapViewIds, setMapViewIds] = useState<Set<string> | null>(null);
 
@@ -717,6 +719,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const filteredListingsRef = useRef<GradeListing[]>(filteredListings);
   filteredListingsRef.current = filteredListings;
 
+  const listingsRef = useRef<GradeListing[]>(listings);
+  listingsRef.current = listings;
+
+  const filtersRef = useRef<FilterState>(filters);
+  filtersRef.current = filters;
+
+  const sortByRef = useRef<SortOption>(sortBy);
+  sortByRef.current = sortBy;
+
   const openListingDetails = useCallback(
     (listingId: string) => {
       if (!filteredListingsRef.current.some((item) => item.id === listingId)) {
@@ -726,6 +737,22 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setSelectedId(listingId);
       setActiveTab('list');
       setPhoneDetailRequestId((n) => n + 1);
+    },
+    [setActiveTab],
+  );
+
+  const openListingOnMap = useCallback(
+    (listingId: string) => {
+      const target = listingsRef.current.find((item) => item.id === listingId);
+      if (
+        target &&
+        filterAndSortListings([target], filtersRef.current, sortByRef.current, null).length === 0
+      ) {
+        setFilters(DEFAULT_FILTERS);
+        setMapViewIds(null);
+      }
+      setSelectedId(listingId);
+      setActiveTab('map');
     },
     [setActiveTab],
   );
@@ -752,6 +779,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       selectedId,
       setSelectedId,
       openListingDetails,
+      openListingOnMap,
       phoneDetailRequestId,
       compareIds,
       toggleCompare,
@@ -799,6 +827,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       unskipListing,
       selectedId,
       openListingDetails,
+      openListingOnMap,
       phoneDetailRequestId,
       compareIds,
       toggleCompare,
