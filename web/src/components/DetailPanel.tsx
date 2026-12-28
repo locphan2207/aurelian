@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { GradeListing } from '@/types/listing';
 import { useAppState } from '@/context/AppStateContext';
 import {
@@ -12,10 +13,12 @@ import {
   vsEstimatePct,
 } from '@/lib/format';
 import { computeRateInsights, formatMissPct } from '@/lib/rates';
+import { useStreetViewImage } from '@/lib/useStreetViewImage';
 import {
   AlertTriangleIcon,
   CloseIcon,
   CompareIcon,
+  ExpandIcon,
   ExternalLinkIcon,
   HeartIcon,
   InfoIcon,
@@ -46,6 +49,106 @@ function fmtSignedPrice(amount: number): string {
   return absText;
 }
 
+interface DetailPhotoLightboxProps {
+  listing: GradeListing;
+  photoUrl: string;
+  onClose: () => void;
+}
+
+function DetailPhotoLightbox({ listing, photoUrl, onClose }: DetailPhotoLightboxProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [onClose]);
+
+  if (typeof document === 'undefined') return null;
+
+  const gKey = gradeKey(listing.score);
+  const subtitle = [listing.city, fmtFullPrice(listing.asking)].filter(Boolean).join(' · ');
+
+  return createPortal(
+    <div
+      className="detail-lightbox-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="detail-lightbox-title"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        className="detail-lightbox"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="detail-lightbox-media">
+          <img
+            className="detail-lightbox-img"
+            src={photoUrl}
+            alt={`Street View exterior of ${listing.address}`}
+            draggable={false}
+          />
+          <span className="detail-lightbox-badge">Street View</span>
+          <button
+            type="button"
+            className="detail-lightbox-close"
+            onClick={onClose}
+            aria-label="Close photo"
+          >
+            <CloseIcon size={20} />
+          </button>
+        </div>
+
+        <div className="detail-lightbox-caption">
+          <div className="detail-lightbox-meta">
+            <span className={`detail-lightbox-score grade-fill-${gKey}`}>
+              {listing.score != null
+                ? `${listing.score} · ${gradeWord(listing.score)}`
+                : 'Unscored'}
+            </span>
+            <div className="detail-lightbox-text">
+              <h2 id="detail-lightbox-title" className="fit">
+                {listing.address}
+              </h2>
+              <p className="fit">{subtitle}</p>
+            </div>
+          </div>
+
+          {listing.url && (
+            <a
+              className="detail-lightbox-source"
+              href={listing.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>{listingSourceLabel(listing.url)}</span>
+              <ExternalLinkIcon size={15} />
+            </a>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export interface DetailPanelProps {
   listing: GradeListing | null;
   onClose?: () => void;
@@ -53,6 +156,50 @@ export interface DetailPanelProps {
 
 export function DetailPanel({ listing, onClose }: DetailPanelProps) {
   const { savedIds, toggleSave, compareIds, toggleCompare, setShowCompare } = useAppState();
+  const panelRef = useRef<HTMLElement | null>(null);
+  const [isPanelVisible, setIsPanelVisible] = useState<boolean>(() => {
+    if (onClose) return true;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(min-width: 900px)').matches;
+    }
+    return true;
+  });
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const hasListing = Boolean(listing);
+  const isModalSheet = Boolean(onClose);
+
+  useEffect(() => {
+    if (isModalSheet) {
+      setIsPanelVisible(true);
+      return;
+    }
+    const el = panelRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const visible = el.getBoundingClientRect().width > 0;
+      setIsPanelVisible((prev) => (prev === visible ? prev : visible));
+    };
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasListing, isModalSheet]);
+
+  const streetView = useStreetViewImage(listing, isPanelVisible);
+
+  useEffect(() => {
+    setLightboxOpen(false);
+  }, [listing?.id]);
+
+  useEffect(() => {
+    if (streetView.status !== 'loaded') {
+      setLightboxOpen(false);
+    }
+  }, [streetView.status]);
 
   const tags = useMemo(() => (listing ? buildDetailTags(listing) : []), [listing]);
   const comps = useMemo(
@@ -70,7 +217,7 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
 
   if (!listing) {
     return (
-      <aside className="detail-panel detail-panel-empty" aria-label="Home details">
+      <aside ref={panelRef} className="detail-panel detail-panel-empty" aria-label="Home details">
         <p className="detail-empty-title">Select a home</p>
         <p className="detail-empty-copy">
           Pick any listing on the left to inspect its score, price check, and nearby sales.
@@ -121,7 +268,7 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
   const compsVerb = listing.comps_used === 1 ? 'sale says' : 'sales say';
 
   return (
-    <aside className="detail-panel" aria-label={`Details for ${listing.address}`}>
+    <aside ref={panelRef} className="detail-panel" aria-label={`Details for ${listing.address}`}>
       <div className={`detail-art grade-art-${gKey}`}>
         <svg
           className="detail-art-pattern"
@@ -209,6 +356,42 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
             <h3 className="detail-address">{listing.address}</h3>
             <p className="detail-facts">{facts}</p>
           </div>
+
+          {streetView.status === 'loading' ? (
+            <div
+              className="detail-streetview-skeleton"
+              role="status"
+              aria-label="Loading Street View photo"
+            >
+              <span className="detail-streetview-badge">Street View</span>
+              <span className="detail-streetview-loading-label">Loading exterior photo…</span>
+            </div>
+          ) : streetView.status === 'loaded' && streetView.objectUrl ? (
+            <figure className="detail-streetview-figure">
+              <button
+                type="button"
+                className="detail-streetview-btn"
+                onClick={() => setLightboxOpen(true)}
+                aria-label={`Expand Street View photo of ${listing.address}`}
+              >
+                <img
+                  className="detail-streetview-img"
+                  src={streetView.objectUrl}
+                  alt={`Street View exterior of ${listing.address}`}
+                  draggable={false}
+                />
+                <span className="detail-streetview-badge">Street View</span>
+                <span className="detail-streetview-expand" aria-hidden="true">
+                  <ExpandIcon size={16} />
+                </span>
+              </button>
+            </figure>
+          ) : streetView.status === 'error' ? (
+            <div className="detail-streetview-alert" role="alert">
+              <AlertTriangleIcon size={15} />
+              <span>{streetView.errorMessage || 'Street View photo unavailable right now.'}</span>
+            </div>
+          ) : null}
 
           {isUnscored ? (
             <div className="detail-unscored-box">
@@ -423,6 +606,14 @@ export function DetailPanel({ listing, onClose }: DetailPanelProps) {
           {compareLabel}
         </button>
       </div>
+
+      {lightboxOpen && streetView.objectUrl && (
+        <DetailPhotoLightbox
+          listing={listing}
+          photoUrl={streetView.objectUrl}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </aside>
   );
 }

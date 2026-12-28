@@ -29,6 +29,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the third ta
 - **Detail panel**, top to bottom:
   - Grade-tinted art with the big score and grade word, and a save heart.
   - Address, then a facts line: city · type · beds · baths · size · year built.
+  - Google Street View exterior photo (16:9, tap/click to expand fullscreen; collapses silently if no Street View imagery exists, or shows a compact alert if the photo API fails).
   - A one-sentence verdict ("Asking is 17% under what 8 nearby sales say it's worth").
   - Asking / Worth about / Offer about, as full prices.
   - Monthly cost line: "About $5,730/mo to own: 20% down, 6% loan over 30 years, tax and insurance".
