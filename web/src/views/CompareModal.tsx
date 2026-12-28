@@ -33,7 +33,7 @@ import {
   MapIcon,
   PlusIcon,
 } from '@/components/Icons';
-import { getListingTags, getPlainChecks } from '@/components/swipe/listingHelpers';
+import { getListingTags, getPlainChecks } from '@/lib/listingHelpers';
 import './CompareModal.css';
 
 interface BestIndexes {
@@ -317,8 +317,8 @@ export function CompareModal() {
         {items.length === 0 ? (
           <div className="compare-empty-box">
             <p>
-              No homes selected yet. Save 2 or 3 homes from New for you or All homes to compare
-              their price, yard space, and check scores side by side.
+              No homes selected yet. Save 2 or 3 homes from All homes or Map to compare their
+              price, yard space, and check scores side by side.
             </p>
           </div>
         ) : (

@@ -38,7 +38,7 @@ const SAVED_STORAGE_KEY = 'aurelian:savedIds:v1';
 const SKIPPED_STORAGE_KEY = 'aurelian:skippedIds:v1';
 const PROMPT_DISMISSED_KEY = 'aurelian:signInPromptDismissed:v1';
 const ACTIVE_CHECK_STORAGE_KEY = 'aurelian:activeAddressCheck:v1';
-const VALID_TABS: readonly TabId[] = ['swipe', 'list', 'map', 'saved'];
+const VALID_TABS: readonly TabId[] = ['list', 'map', 'saved'];
 const CHECK_POLL_INTERVAL_MS = 2500;
 
 export type AddressCheckStatus = 'starting' | 'running' | 'ok' | 'not_found' | 'error';

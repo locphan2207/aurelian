@@ -25,7 +25,6 @@ import {
 } from '@/components/allhomes/plainText';
 import {
   AlertTriangleIcon,
-  ArrowRightIcon,
   CheckIcon,
   ChevronDownIcon,
   CloseIcon,
@@ -64,7 +63,6 @@ export function AllHomesView() {
     savedIds,
     toggleSave,
     newTodayListings,
-    setActiveTab,
     filters,
     setFilters,
     resetFilters,
@@ -447,11 +445,10 @@ export function AllHomesView() {
             <button
               type="button"
               className="all-homes-new-pill"
-              onClick={() => setActiveTab('swipe')}
+              onClick={() => setSortBy('newest')}
             >
               <span>{newTodayListings.length} new today · </span>
-              <strong>swipe them</strong>
-              <ArrowRightIcon size={14} />
+              <strong>newest first</strong>
             </button>
           )}
         </div>

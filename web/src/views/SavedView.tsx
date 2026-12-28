@@ -21,14 +21,13 @@ import {
   HeartIcon,
   HomeIcon,
   InfoIcon,
-  LayersIcon,
   LoaderIcon,
   LogOutIcon,
   MapIcon,
   SearchIcon,
   UserIcon,
 } from '@/components/Icons';
-import { formatCardFacts } from '@/components/swipe/listingHelpers';
+import { formatCardFacts } from '@/lib/listingHelpers';
 import './SavedView.css';
 
 export function SavedView() {
@@ -222,7 +221,7 @@ export function SavedView() {
         <div className="saved-sync-banner" role="status">
           <div className="saved-sync-copy">
             <strong>Saved on this device</strong>
-            <span>Sign in with Google to sync your saved and skipped homes across devices.</span>
+            <span>Sign in with Google to sync your saved homes across devices.</span>
           </div>
           <button
             type="button"
@@ -242,25 +241,24 @@ export function SavedView() {
           </span>
           <h2>No saved homes yet</h2>
           <p>
-            Swipe right in New for you or tap the heart on any home to build your shortlist and
-            compare top picks side by side.
+            Tap the heart on any home to build your shortlist and compare top picks side by side.
           </p>
           <div className="saved-empty-actions">
             <button
               type="button"
               className="saved-primary-btn"
-              onClick={() => setActiveTab('swipe')}
-            >
-              <LayersIcon size={17} />
-              <span>Swipe New for you</span>
-            </button>
-            <button
-              type="button"
-              className="saved-outline-btn"
               onClick={() => setActiveTab('list')}
             >
               <HomeIcon size={17} />
               <span>Browse All homes</span>
+            </button>
+            <button
+              type="button"
+              className="saved-outline-btn"
+              onClick={() => setActiveTab('map')}
+            >
+              <MapIcon size={17} />
+              <span>Explore Map</span>
             </button>
           </div>
         </div>

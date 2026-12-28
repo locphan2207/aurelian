@@ -46,7 +46,7 @@ export function SignInModal() {
           Keep your shortlist in sync
         </h2>
         <p className="signin-copy">
-          Sign in with Google to keep your saved and skipped homes across your phone and laptop.
+          Sign in with Google to keep your saved homes across your phone and laptop.
           Your current picks will be copied over automatically.
         </p>
 

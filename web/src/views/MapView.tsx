@@ -85,6 +85,7 @@ export function MapView() {
     setFilters,
     resetFilters,
     sortBy,
+    setSortBy,
     selectedId,
     setSelectedId,
     savedIds,
@@ -581,10 +582,13 @@ export function MapView() {
             <button
               type="button"
               className="all-homes-new-pill"
-              onClick={() => setActiveTab('swipe')}
+              onClick={() => {
+                setSortBy('newest');
+                setActiveTab('list');
+              }}
             >
               <span>{newTodayListings.length} new today · </span>
-              <strong>swipe them</strong>
+              <strong>see newest</strong>
               <ArrowRightIcon size={14} />
             </button>
           )}

@@ -4,7 +4,7 @@ export type PriceFlag = 'low' | 'too_cheap' | null;
 
 export type ListingCondition = 'fixer' | 'remodeled' | 'unknown';
 
-export type TabId = 'swipe' | 'list' | 'map' | 'saved';
+export type TabId = 'list' | 'map' | 'saved';
 
 export type SortOption =
   | 'score_desc'
