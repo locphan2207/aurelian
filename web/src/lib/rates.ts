@@ -58,14 +58,18 @@ export function sanitizeRateNote(raw: string | null | undefined): string {
     .trim();
 }
 
+function pmtFactor(annualRatePct: number): number {
+  const r = annualRatePct / 100 / 12;
+  const n = 360;
+  return r > 0 ? (r * (1 + r) ** n) / ((1 + r) ** n - 1) : 1 / n;
+}
+
 /**
  * Standard 30-year fixed monthly P&I payment on a borrowed principal amount.
  */
 export function estimateLoanMonthly(principal: number, annualRatePct: number): number {
   if (!Number.isFinite(principal) || principal <= 0) return 0;
-  const r = annualRatePct / 100 / 12;
-  const n = 360;
-  const pi = r > 0 ? (principal * (r * (1 + r) ** n)) / ((1 + r) ** n - 1) : principal / n;
+  const pi = principal * pmtFactor(annualRatePct);
   return Math.round(pi / 10) * 10;
 }
 
@@ -80,13 +84,40 @@ export function estimateMonthlyCost(
   floodInsMo: number | null | undefined = 0,
 ): number {
   if (!Number.isFinite(price) || price <= 0) return 0;
-  const loan = price * 0.8;
-  const r = annualRatePct / 100 / 12;
-  const n = 360;
-  const pi = r > 0 ? (loan * (r * (1 + r) ** n)) / ((1 + r) ** n - 1) : loan / n;
+  const pi = price * 0.8 * pmtFactor(annualRatePct);
   const tax = (price * CA_TAX_RATE) / 12;
   const total = pi + tax + HOME_INS_MO + (hoa ?? 0) + (floodInsMo ?? 0);
   return Math.round(total / 10) * 10;
+}
+
+/**
+ * Purchase price at today's rate (`rateNow`) that produces the same monthly ownership cost
+ * as buying at `asking` under the lower rate (`rateLow`). Fixed monthly costs (HOA, home
+ * insurance, flood insurance) cancel out. Rounded to the nearest $1,000.
+ */
+export function estimateMatchLowRatePrice(
+  asking: number,
+  rateNow: number,
+  rateLow: number,
+): number | null {
+  if (
+    !Number.isFinite(asking) ||
+    asking <= 0 ||
+    !Number.isFinite(rateNow) ||
+    !Number.isFinite(rateLow) ||
+    rateNow <= rateLow ||
+    rateNow <= 0 ||
+    rateLow < 0
+  ) {
+    return null;
+  }
+  const factorNow = 0.8 * pmtFactor(rateNow) + CA_TAX_RATE / 12;
+  const factorLow = 0.8 * pmtFactor(rateLow) + CA_TAX_RATE / 12;
+  if (factorNow <= 0 || factorLow <= 0) return null;
+  const raw = (asking * factorLow) / factorNow;
+  const rounded = Math.round(raw / 1000) * 1000;
+  if (!Number.isFinite(rounded) || rounded >= asking || rounded <= 0) return null;
+  return rounded;
 }
 
 /**
@@ -166,6 +197,8 @@ export interface RateInsights {
   estimateLow: number | null;
   estimateHigh: number | null;
   offerDiscountPct: number | null;
+  matchLowRatePrice: number | null;
+  matchLowRateDiscountPct: number | null;
   monthlyOfferNow: number | null;
   monthlyOfferLow: number | null;
   missPct: number;
@@ -246,6 +279,12 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
       : offerPrice != null && listing.asking > 0
         ? Math.max(0, Math.round(((listing.asking - offerPrice) / listing.asking) * 1000) / 10)
         : null;
+
+  const matchLowRatePrice = estimateMatchLowRatePrice(listing.asking, rateNow, rateLow);
+  const matchLowRateDiscountPct =
+    matchLowRatePrice != null && listing.asking > 0
+      ? Math.max(0, Math.round(((listing.asking - matchLowRatePrice) / listing.asking) * 1000) / 10)
+      : null;
 
   const monthlyOfferNow =
     listing.monthly_offer != null && listing.monthly_offer > 0
@@ -414,6 +453,8 @@ export function computeRateInsights(listing: GradeListing): RateInsights {
     estimateLow,
     estimateHigh,
     offerDiscountPct,
+    matchLowRatePrice,
+    matchLowRateDiscountPct,
     monthlyOfferNow,
     monthlyOfferLow,
     missPct,

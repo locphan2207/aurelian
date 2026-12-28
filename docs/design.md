@@ -34,7 +34,7 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the third ta
   - Google Street View exterior photo (16:9, tap/click to expand fullscreen; collapses silently if no Street View imagery exists, or shows a compact alert if the photo API fails).
   - A one-sentence verdict ("Asking is 17% under what 8 nearby sales say it's worth").
   - Asking / Worth about / Offer about, as full prices.
-  - Monthly cost line: "About $5,730/mo to own: 20% down, 6% loan over 30 years, tax and insurance".
+  - **Monthly cost & bargaining** card: Today vs. Low-rate pill toggle, At asking / At offer monthly tiles (with savings badge), compact loan assumptions line, a single-line bargaining strip, and scannable stacked rows with bold (700) figures for Realistic ask vs. Match low-rate payment, Seller rate help, Similar homes range, CA tax lock / Refi later, and If you rent it out (Main house, Backyard ADU, net cash flow, and breakeven rate).
   - Seven check cards, tags, and a "Sold nearby" box with recent sales.
   - Buttons: **Open on Redfin** / **Open on Zillow** (violet) and Compare (outline).
 - **Map:**
