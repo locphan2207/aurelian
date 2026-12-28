@@ -213,3 +213,8 @@ export const DEFAULT_FILTERS: FilterState = {
   topSchoolsOnly: false,
   searchQuery: '',
 };
+
+export const INITIAL_FILTERS: FilterState = {
+  ...DEFAULT_FILTERS,
+  minScore: 80,
+};
