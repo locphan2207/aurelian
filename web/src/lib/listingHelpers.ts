@@ -130,3 +130,39 @@ export function formatCardFacts(listing: GradeListing): string {
     .filter(Boolean)
     .join(' · ');
 }
+
+/**
+ * Builds the `/api/streetview` proxy URL for a listing.
+ * Default size is 640x360 (16:9), matching the server's 640x480 maximum.
+ */
+export function buildStreetViewProxyUrl(
+  listing: GradeListing,
+  size = '640x360',
+): string | null {
+  const params = new URLSearchParams();
+  const street = listing.address?.trim();
+  const city = listing.city?.trim();
+  const state = listing.state?.trim() || 'CA';
+  const zip = listing.zip?.trim();
+
+  if (street) {
+    const cityState = city ? `${city}, ${state}` : state;
+    const full = zip ? `${street}, ${cityState} ${zip}` : `${street}, ${cityState}`;
+    params.set('location', full.slice(0, 200));
+  } else if (
+    listing.lat != null &&
+    listing.lon != null &&
+    Number.isFinite(listing.lat) &&
+    Number.isFinite(listing.lon)
+  ) {
+    params.set('lat', listing.lat.toFixed(6));
+    params.set('lon', listing.lon.toFixed(6));
+  } else {
+    return null;
+  }
+
+  params.set('size', size);
+
+  return `/api/streetview?${params.toString()}`;
+}
+
