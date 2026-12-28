@@ -390,12 +390,22 @@
   cursor: default;
 }
 
-/* Plain-English hazard status notes above desktop bottom bar */
-.map-layer-status-stack {
+/* Desktop bottom dock: hazard status notes stacked above floating bar */
+.map-bottom-dock {
   position: absolute;
   left: var(--space-6);
-  bottom: calc(var(--space-6) + var(--tap) + var(--space-5));
+  right: var(--space-6);
+  bottom: var(--space-6);
   z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  pointer-events: none;
+}
+
+/* Plain-English hazard status notes above desktop bottom bar */
+.map-layer-status-stack {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
@@ -428,11 +438,8 @@
 
 /* Desktop bottom floating bar */
 .map-bottom-bar {
-  position: absolute;
-  left: var(--space-6);
-  right: var(--space-6);
-  bottom: var(--space-6);
-  z-index: 10;
+  align-self: stretch;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -609,6 +616,13 @@
 .map-detail-slot {
   display: flex;
   align-items: stretch;
+  flex: 0 0 clamp(480px, 42vw, 840px);
+  width: clamp(480px, 42vw, 840px);
+  min-width: 0;
+}
+
+.map-detail-slot .detail-panel {
+  width: 100%;
 }
 
 /* Phone-only controls hidden on desktop */
@@ -618,7 +632,7 @@
   display: none;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1360px) {
   .map-bottom-bar {
     border-radius: var(--radius-box);
     padding: var(--space-3);
@@ -626,6 +640,13 @@
 
   .map-legend {
     padding-left: var(--space-2);
+  }
+}
+
+@media (max-width: 1100px) and (min-width: 900px) {
+  .map-detail-slot {
+    flex: 0 0 clamp(400px, 44vw, 480px);
+    width: clamp(400px, 44vw, 480px);
   }
 }
 
@@ -666,6 +687,7 @@
   }
 
   .map-top-left,
+  .map-bottom-dock,
   .map-bottom-bar,
   .map-layer-status-stack,
   .map-detail-slot {
@@ -911,8 +933,8 @@
 
   .map-phone-card {
     flex: none;
-    width: calc(100vw - var(--gutter-phone) * 2 - var(--space-8));
-    max-width: calc(var(--panel-width) - var(--space-10));
+    width: calc(100vw - var(--gutter-phone) * 2 - var(--space-3));
+    max-width: 560px;
     scroll-snap-align: center;
     display: flex;
     flex-direction: column;
@@ -1102,7 +1124,7 @@
 
   .map-phone-sheet-content {
     width: 100%;
-    max-width: var(--panel-width);
+    max-width: 560px;
     max-height: calc(100vh - var(--space-8));
     overflow-y: auto;
     border-radius: var(--radius-frame);

@@ -677,76 +677,78 @@ export function MapView() {
             </button>
           </div>
 
-          {/* Plain-English layer status notes (desktop) */}
-          {(showBusyRoads || showFloodZones) && (
-            <div className="map-layer-status-stack" data-map-control="true" role="status">
-              {showBusyRoads && (
-                <div className="map-layer-status-pill is-road">
-                  <RoadIcon size={14} />
-                  <span>
-                    Highlighting {busyRoadCount}{' '}
-                    {busyRoadCount === 1 ? 'home' : 'homes'} near busy roads or freeways
-                  </span>
-                </div>
-              )}
-              {showFloodZones && (
-                <div className="map-layer-status-pill is-flood">
-                  <FloodIcon size={14} />
-                  <span>
-                    {floodCount} {floodCount === 1 ? 'home' : 'homes'} in flood or tsunami
-                    areas
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
+          {/* Desktop bottom dock: hazard status notes stacked above floating bar */}
+          <div className="map-bottom-dock">
+            {(showBusyRoads || showFloodZones) && (
+              <div className="map-layer-status-stack" data-map-control="true" role="status">
+                {showBusyRoads && (
+                  <div className="map-layer-status-pill is-road">
+                    <RoadIcon size={14} />
+                    <span>
+                      Highlighting {busyRoadCount}{' '}
+                      {busyRoadCount === 1 ? 'home' : 'homes'} near busy roads or freeways
+                    </span>
+                  </div>
+                )}
+                {showFloodZones && (
+                  <div className="map-layer-status-pill is-flood">
+                    <FloodIcon size={14} />
+                    <span>
+                      {floodCount} {floodCount === 1 ? 'home' : 'homes'} in flood or tsunami
+                      areas
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
-          {/* Desktop bottom floating bar: layer toggles + grade legend */}
-          <div className="map-bottom-bar" data-map-control="true">
-            <div className="map-layer-group" role="group" aria-label="Map overlays">
-              <button
-                type="button"
-                className={`map-layer-btn${showBusyRoads ? ' is-active' : ''}`}
-                onClick={() => setShowBusyRoads((prev) => !prev)}
-                aria-pressed={showBusyRoads}
-              >
-                <RoadIcon size={15} />
-                <span>Busy roads</span>
-              </button>
+            {/* Desktop bottom floating bar: layer toggles + grade legend */}
+            <div className="map-bottom-bar" data-map-control="true">
+              <div className="map-layer-group" role="group" aria-label="Map overlays">
+                <button
+                  type="button"
+                  className={`map-layer-btn${showBusyRoads ? ' is-active' : ''}`}
+                  onClick={() => setShowBusyRoads((prev) => !prev)}
+                  aria-pressed={showBusyRoads}
+                >
+                  <RoadIcon size={15} />
+                  <span>Busy roads</span>
+                </button>
 
-              <button
-                type="button"
-                className={`map-layer-btn${showFloodZones ? ' is-active' : ''}`}
-                onClick={() => setShowFloodZones((prev) => !prev)}
-                aria-pressed={showFloodZones}
-              >
-                <FloodIcon size={15} />
-                <span>Flood zones</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className={`map-layer-btn${showFloodZones ? ' is-active' : ''}`}
+                  onClick={() => setShowFloodZones((prev) => !prev)}
+                  aria-pressed={showFloodZones}
+                >
+                  <FloodIcon size={15} />
+                  <span>Flood zones</span>
+                </button>
+              </div>
 
-            <div className="map-legend" role="group" aria-label="Filter by grade">
-              {LEGEND_GRADES.map(({ key, label }) => {
-                const active = filters.grades.includes(key);
-                const dimmed = filters.grades.length > 0 && !active;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`map-legend-btn${active ? ' is-active' : ''}${dimmed ? ' is-dimmed' : ''}`}
-                    aria-pressed={active}
-                    onClick={() => toggleGradeFilter(key)}
-                    title={`Filter by ${label}`}
-                  >
-                    <i className={`map-legend-dot is-${key}`} aria-hidden="true" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-              <span className="map-legend-item">
-                <i className="map-legend-dot is-saved" aria-hidden="true" />
-                Saved
-              </span>
+              <div className="map-legend" role="group" aria-label="Filter by grade">
+                {LEGEND_GRADES.map(({ key, label }) => {
+                  const active = filters.grades.includes(key);
+                  const dimmed = filters.grades.length > 0 && !active;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`map-legend-btn${active ? ' is-active' : ''}${dimmed ? ' is-dimmed' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => toggleGradeFilter(key)}
+                      title={`Filter by ${label}`}
+                    >
+                      <i className={`map-legend-dot is-${key}`} aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+                <span className="map-legend-item">
+                  <i className="map-legend-dot is-saved" aria-hidden="true" />
+                  Saved
+                </span>
+              </div>
             </div>
           </div>
 

@@ -40,12 +40,12 @@ A **Saved** count sits top right on desktop; on the phone, Saved is the third ta
   - The selected home has a ring and a tag ("93 · $968K · 17% under").
   - "64 homes in view · show as list", and zoom buttons.
   - A bottom bar with layers (Busy roads, Flood zones) and the grade legend.
-  - The same detail panel on the right.
+  - The same detail panel on the right, sized wider on the Map tab (`clamp(480px, 42vw, 840px)` on desktop ≥ 1101 px, scaling down to `clamp(400px, 44vw, 480px)` at 900–1100 px) while keeping the map spacious.
 
 **Phone (mocked at 390 × 844)**
 - Bottom tab bar (3 evenly spaced tabs): All, Map, Saved.
 - **All homes:** rows show chip · address with "Grade · beds" under it · short price and vs-estimate chip · 1-tap external-link icon button (44×44, opens Zillow/Redfin directly) · heart.
-- **Map:** a search bar, filter tokens and a layer toggle on top; bottom sliding home cards show score, address, price, save heart, and a side-by-side **Details** + primary violet **Zillow ↗** / **Redfin ↗** action row.
+- **Map:** a search bar, filter tokens and a layer toggle on top; wide bottom sliding home cards (near full viewport width with a subtle peek of the next card, up to 560 px wide on tablets, matching the 560 px detail sheet cap) show score, address, price, save heart, and a side-by-side **Details** + primary violet **Zillow ↗** / **Redfin ↗** action row.
 - **Detail sheets:** icon-only External link (`↗`), Compare, Save (`♥`), and Close (`✕`) buttons sit in the top score header (44×44 tap targets on phone), with no pinned bottom action bar on phone (`DetailPanel` hides `.detail-actions` on phone).
 
 ## Colours
